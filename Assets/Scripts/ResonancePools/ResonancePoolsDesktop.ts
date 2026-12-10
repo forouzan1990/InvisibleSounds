@@ -66,6 +66,16 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.createEvent("TouchEndEvent").bind(event => this.release(event.getTouchId(), event.getTouchPosition()));
     this.createEvent("KeyPressEvent").bind(event => this.key(event.key));
     print("[Resonance Pools] Desktop ready");
+    const center = this.surfacePoint(new vec2(0.5, 0.5));
+    const edgeX = this.surfacePoint(new vec2(0.75, 0.5));
+    const edgeZ = this.surfacePoint(new vec2(0.5, 0.75));
+    print("[Resonance Pools] view " + JSON.stringify({
+      sourceActive: source.enabled, sourceLayer: source.renderLayer.numbers,
+      layer: this.camera.renderLayer.numbers, target: this.camera.renderTarget.name,
+      down: transform.back.y, near: this.camera.near, far: this.camera.far,
+      widthCm: center && edgeX ? center.distance(edgeX) * 4 : null,
+      heightCm: center && edgeZ ? center.distance(edgeZ) * 4 : null
+    }));
   }
   private restoreInstrument(): void {
     if (this.originalInstrumentEnabled !== null && !isNull(this.instrumentRoot)) {

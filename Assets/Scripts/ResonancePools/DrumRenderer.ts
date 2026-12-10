@@ -18,6 +18,14 @@ function meshBuilder(): MeshBuilder {
 function vertex(vertices: number[], x: number, z: number): void {
   vertices.push(x, 0, z, 0, 1, 0, x * 0.5 + 0.5, z * 0.5 + 0.5);
 }
+function rectangle(vertices: number[], indices: number[], left: number, right: number, near: number, far: number): void {
+  const first = vertices.length / 8;
+  vertex(vertices, left, near);
+  vertex(vertices, left, far);
+  vertex(vertices, right, far);
+  vertex(vertices, right, near);
+  indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+}
 
 function finishMesh(vertices: number[], indices: number[]): RenderMesh {
   const builder = meshBuilder();
@@ -57,6 +65,17 @@ function ringMesh(radii: readonly number[], thickness: number): RenderMesh {
   }
   return finishMesh(vertices, indices);
 }
+function gridMesh(): RenderMesh {
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  const extent = 45;
+  for (let coordinate = -extent; coordinate <= extent; coordinate += 5) {
+    const halfWidth = coordinate === 0 ? 0.09 : 0.045;
+    rectangle(vertices, indices, coordinate - halfWidth, coordinate + halfWidth, -extent, extent);
+    rectangle(vertices, indices, -extent, extent, coordinate - halfWidth, coordinate + halfWidth);
+  }
+  return finishMesh(vertices, indices);
+}
 
 type DrumVisual = { root: SceneObject; debug: SceneObject };
 type TrailVisual = { object: SceneObject; visual: RenderMeshVisual; builder: MeshBuilder; width: number };
@@ -66,6 +85,7 @@ export class DrumRenderer {
   private readonly trails: TrailVisual[] = [];
   private readonly trailVertices: number[] = [];
   private readonly trailIndices: number[] = [];
+  private readonly surfaceGuides: SceneObject[];
   private debugZones = true;
 
   constructor(private readonly surface: SceneObject, private readonly layer: LayerSet, private readonly material: Material) {
@@ -74,6 +94,12 @@ export class DrumRenderer {
     const ground = this.visual(surface, "Flat surface", new vec4(0.026, 0.067, 0.093, 1), 0);
     ground.mesh = finishMesh(plane, [0, 1, 2, 0, 2, 3]);
     ground.getTransform().setLocalScale(new vec3(130, 1, 130));
+
+    const grid = this.visual(surface, "D1 debug grid", new vec4(0.19, 0.57, 0.65, 0.76), 0.05);
+    grid.mesh = gridMesh();
+    const marker = this.visual(surface, "D1 surface origin", new vec4(1, 0.71, 0.26, 1), 0.08);
+    marker.mesh = ringMesh([1.3, 0.3], 0.15);
+    this.surfaceGuides = [grid.getSceneObject(), marker.getSceneObject()];
 
     const disc = discMesh();
     const halo = ringMesh([1.025], 0.093);
@@ -104,6 +130,7 @@ export class DrumRenderer {
   public toggleZoneGuides(): void {
     this.debugZones = !this.debugZones;
     for (const slot of this.slots) slot.debug.enabled = this.debugZones;
+    for (const guide of this.surfaceGuides) guide.enabled = this.debugZones;
   }
   public clear(): void {
     for (const slot of this.slots) slot.root.enabled = false;
