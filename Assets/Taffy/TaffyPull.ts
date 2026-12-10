@@ -82,7 +82,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @input
   @hint("Pinching where no surface is found (glass, small objects) starts the string at the fingers")
   allowAirStrings: boolean = true;
-  @input @hint("Letting go this close to another surface connects the string to it") attachRadiusCm: number = 6;
+  @input @hint("Letting go this close to another surface connects the string to it") attachRadiusCm: number = 10;
   @input @hint("Shortest string that can be connected") minAttachCm: number = 8;
   @input @hint("A pinch this close to a string plucks it") stringGrabRadiusCm: number = 3;
   @input @hint("A fingertip this close to a string pokes it") pokeRadiusCm: number = 1.5;
@@ -281,7 +281,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     try {
       const module = require("LensStudio:WorldQueryModule") as WorldQueryModule;
       const options = HitTestSessionOptions.create();
-      options.filter = true;
+      // Raw hits track walls better while the hand is moving; smoothing stuck on tabletops.
+      options.filter = false;
       this.session = module.createHitTestSessionWithOptions(options);
       this.session.start();
     } catch (error) {
@@ -312,13 +313,13 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     const pinchStarted = pinching && !state.wasPinching;
     state.wasPinching = pinching;
 
-    this.requestHit(state, pinchPoint);
+    this.requestHit(state, pinchPoint, state.holding);
     const hit = this.freshHit(state);
-    const nearSurface = hit !== null && hit.position.distance(pinchPoint) <= this.grabRadiusCm;
+    const nearSurface = hit !== null && this.withinReach(hit, pinchPoint, this.grabRadiusCm);
 
     if (state.holding) {
       const strand = state.holding;
-      const canConnect = hit !== null && hit.position.distance(pinchPoint) <= this.attachRadiusCm
+      const canConnect = hit !== null && this.withinReach(hit, pinchPoint, this.attachRadiusCm)
         && hit.position.distance(strand.start.position) >= this.minAttachCm;
       if (canConnect) {
         state.cursor.show(hit.position, hit.normal, "connect", "Release to connect");
@@ -412,23 +413,86 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     }
   }
 
-  private requestHit(state: HandState, target: vec3): void {
+  private requestHit(state: HandState, target: vec3, holding: TaffyStrand | null = null): void {
     const now = getTime();
     if (!this.session || now < state.nextHitAt) return;
     state.nextHitAt = now + HIT_INTERVAL_SEC;
     const origin = this.cameraObject.getTransform().getWorldPosition();
-    const direction = target.sub(origin).normalize();
+    const toTarget = target.sub(origin);
+    if (toTarget.lengthSquared < 1e-6) return;
     const id = ++state.hitSerial;
-    this.session.hitTest(origin, origin.add(direction.uniformScale(HIT_MAX_RANGE_CM)), result => {
-      if (id !== state.hitSerial) return;
-      if (!result || result.normal.lengthSquared < 1e-4) {
-        state.hit = null;
-        return;
+    // Camera through the fingers — works for tabletops in view.
+    this.castHit(state, id, origin, toTarget.normalize(), holding, target);
+    // Stretch-forward ray — finds walls/objects ahead of a pulled string, which the camera ray often misses.
+    if (holding) {
+      const stretch = target.sub(holding.start.position);
+      if (stretch.lengthSquared > 1e-4) {
+        const dir = stretch.normalize();
+        this.castHit(state, id, target.sub(dir.uniformScale(3)), dir, holding, target);
       }
+      // Finger-forward ray — short cast past the pinch for nearby vertical surfaces.
+      if (state.hand?.indexTip && state.hand.indexMidJoint) {
+        const finger = state.hand.indexTip.position.sub(state.hand.indexMidJoint.position);
+        if (finger.lengthSquared > 1e-4) {
+          this.castHit(state, id, target, finger.normalize(), holding, target);
+        }
+      }
+    }
+  }
+
+  private castHit(
+    state: HandState,
+    serial: number,
+    origin: vec3,
+    direction: vec3,
+    holding: TaffyStrand | null,
+    pinch: vec3
+  ): void {
+    if (!this.session) return;
+    this.session.hitTest(origin, origin.add(direction.uniformScale(HIT_MAX_RANGE_CM)), result => {
+      if (serial !== state.hitSerial) return;
+      if (!result || result.normal.lengthSquared < 1e-4) return;
       let normal = result.normal.normalize();
       if (normal.dot(direction) > 0) normal = normal.uniformScale(-1);
-      state.hit = { position: result.position, normal, at: getTime() };
+      const candidate: SurfacePoint = { position: result.position, normal, at: getTime() };
+      state.hit = this.preferHit(state.hit, candidate, pinch, holding);
     });
+  }
+
+  // Keep the hit that is closest to the fingers and faces the string; walls often lose to tabletops otherwise.
+  private preferHit(
+    current: SurfacePoint | null,
+    next: SurfacePoint,
+    pinch: vec3,
+    holding: TaffyStrand | null
+  ): SurfacePoint {
+    if (!current || getTime() - current.at > HIT_FRESH_SEC) return next;
+    const score = (hit: SurfacePoint): number => {
+      const reach = this.reachDistance(hit, pinch);
+      let value = 40 - reach;
+      if (holding) {
+        const toStart = holding.start.position.sub(hit.position);
+        if (toStart.lengthSquared > 1e-4) {
+          // Surfaces that face the first anchor are better connect targets.
+          value += Math.max(0, hit.normal.dot(toStart.normalize())) * 12;
+        }
+        // Prefer walls/objects over the ground when stretching sideways.
+        value += (1 - Math.abs(hit.normal.y)) * 8;
+      }
+      return value;
+    };
+    return score(next) >= score(current) ? next : current;
+  }
+
+  // Distance to the surface plane, not just the 3D hit point — better for vertical walls.
+  private reachDistance(hit: SurfacePoint, point: vec3): number {
+    const into = Math.abs(point.sub(hit.position).dot(hit.normal));
+    const along = point.sub(hit.position).sub(hit.normal.uniformScale(point.sub(hit.position).dot(hit.normal))).length;
+    return Math.max(into, along * 0.5);
+  }
+
+  private withinReach(hit: SurfacePoint, point: vec3, radius: number): boolean {
+    return this.reachDistance(hit, point) <= radius;
   }
 
   private freshHit(state: HandState): SurfacePoint | null {
@@ -512,8 +576,16 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     const strand = state.holding!;
     state.holding = null;
     const appearance = this.appearance(hit.position, hit.normal);
-    strand.attach({ position: hit.position, normal: hit.normal, patch: appearance.patch }, appearance.texture);
-    strand.pluck(0.5, 0.8 * strand.feel.amplitude, strand.sideToward(vec3.up()));
+    const endColor = appearance.color ? this.toLight(appearance.color) : null;
+    strand.attach(
+      { position: hit.position, normal: hit.normal, patch: appearance.patch },
+      appearance.texture,
+      endColor
+    );
+    // Prefer a side across the string, falling back to world up when the surface is a wall.
+    const across = hit.normal.cross(hit.position.sub(strand.start.position));
+    const side = across.lengthSquared > 1e-6 ? across.normalize() : strand.sideToward(vec3.up());
+    strand.pluck(0.5, 0.8 * strand.feel.amplitude, side);
     this.playPluck(strand, 0.5, 0.45);
     state.cursor.hide();
   }
@@ -591,6 +663,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       else if (sampled) strand.color = this.toLight(sampled);
       else if (strand.materialDetected) strand.color = MATERIAL_TINTS[strand.material];
       else strand.color = new vec3(this.color.x, this.color.y, this.color.z);
+      // Until a second surface is attached, both lights match the first surface.
+      if (!strand.end) strand.endColor = strand.color;
     };
     refresh();
     if (known || !this.detector) return;

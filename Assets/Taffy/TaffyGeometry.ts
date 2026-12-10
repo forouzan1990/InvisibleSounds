@@ -137,7 +137,9 @@ export class TaffyGeometry {
         const pinch = shape.end ? 1 : 0.55 + 0.45 * Math.min(1, fromEnd / 3);
         radius = string * pinch + (shape.baseRadius - string) * flare;
       }
-      const tipness = shape.end ? 0 : Math.max(0, 1 - fromEnd / 3);
+      // Connected: 0 at the first surface → 1 at the second, so each cone can keep its own colour.
+      // Held: 1 near the free tip for the tip glow.
+      const endness = shape.end ? fromStart / length : Math.max(0, 1 - fromEnd / 3);
 
       for (let s = 0; s <= this.segments; s++) {
         const angle = (s / this.segments) * Math.PI * 2;
@@ -147,7 +149,7 @@ export class TaffyGeometry {
         const v = this.vertex;
         v[0] = position.x; v[1] = position.y; v[2] = position.z;
         v[3] = n.x; v[4] = n.y; v[5] = n.z;
-        v[6] = tipness; v[7] = membrane;
+        v[6] = endness; v[7] = membrane;
         // The cone keeps a wide slice of the surface image instead of collapsing onto its centre.
         this.patchUV(surface, radial, restRadius * Math.pow(membrane, 0.55), v);
         this.builder.setVertexInterleaved(r * columns + s, v);

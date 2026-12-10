@@ -1,6 +1,25 @@
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
-import { SKIRT_SCALE, StrandEnd, TaffyGeometry, TaffyShape } from "./TaffyGeometry";
+import { SKIRT_SCALE, StrandEnd, SurfacePatch, TaffyGeometry, TaffyShape } from "./TaffyGeometry";
 import { SurfaceView, TaffyRipple } from "./TaffyRipple";
+
+// Shifts a patch's UVs into one half of a side-by-side atlas (u0..u0+span).
+function remapPatchUVs(patch: SurfacePatch, u0: number, span: number): SurfacePatch {
+  const map = (uv: vec2) => new vec2(u0 + uv.x * span, uv.y);
+  const inner = patch.uvAt;
+  return {
+    centre: map(patch.centre),
+    e1: patch.e1,
+    e2: patch.e2,
+    a1: patch.a1.uniformScale(span),
+    a2: patch.a2.uniformScale(span),
+    uvAt: inner
+      ? (world) => {
+          const uv = inner(world);
+          return uv ? map(uv) : null;
+        }
+      : undefined
+  };
+}
 
 export type StrandPhase = "held" | "attached" | "retract" | "gone";
 
@@ -54,7 +73,9 @@ export class TaffyStrand {
   phase: StrandPhase = "held";
   material: MaterialPreset = "WOOD";
   materialDetected = false;
+  // Start-surface light colour; endColor is the second surface once connected.
   color = new vec3(0, 0.94, 1);
+  endColor = new vec3(0, 0.94, 1);
   lastPluckP = 0.5;
   lastPluckSide = vec3.up();
 
@@ -76,6 +97,7 @@ export class TaffyStrand {
   private bend: { p: number; target: vec3 } | null = null;
   private resetTrail = false;
   private texture: Texture | null;
+  private startTexture: Texture | null;
   private startRipple: TaffyRipple | null = null;
   private endRipple: TaffyRipple | null = null;
   private readonly rippleHits: RippleHit[] = [];
@@ -105,7 +127,9 @@ export class TaffyStrand {
     this.visual.mainMaterial = material;
     this.pass = material.mainPass;
     this.texture = texture;
+    this.startTexture = texture;
     if (texture) this.pass.baseTex = texture;
+    this.endColor = this.color;
 
     this.start = start.patch && !texture ? { position: start.position, normal: start.normal, patch: null } : start;
     this.startRipple = this.makeRipple(this.start, texture);
@@ -134,16 +158,30 @@ export class TaffyStrand {
   }
 
   // Connects the free end to a second surface; the string then stays put and can be played.
-  attach(end: StrandEnd, texture: Texture | null): void {
+  // Each end keeps its own surface patch/colour — different frames are packed into one atlas.
+  attach(end: StrandEnd, texture: Texture | null, endColor: vec3 | null = null): void {
     this.endRipple?.destroy();
     this.endRipple = this.makeRipple(end, texture);
-    // One material holds one frozen frame, so the second flare only gets texture if it's the same frame.
-    const shared = texture !== null && (this.texture === null || texture === this.texture);
-    if (shared && !this.texture) {
+    this.endColor = endColor ?? this.color;
+
+    const startTex = this.startTexture;
+    if (startTex && texture && texture !== startTex) {
+      const atlas = TaffyStrand.sideBySideAtlas(startTex, texture);
+      if (atlas) {
+        this.texture = atlas;
+        this.pass.baseTex = atlas;
+        if (this.start.patch) this.start = { ...this.start, patch: remapPatchUVs(this.start.patch, 0, 0.5) };
+        end = { ...end, patch: end.patch ? remapPatchUVs(end.patch, 0.5, 0.5) : null };
+      } else {
+        // Can't show two frames on one material — keep the end's colour, drop its patch.
+        end = { position: end.position, normal: end.normal, patch: null };
+      }
+    } else if (texture && !this.texture) {
       this.texture = texture;
       this.pass.baseTex = texture;
     }
-    this.end = shared ? end : { position: end.position, normal: end.normal, patch: null };
+
+    this.end = end;
     this.tip = end.position;
     this.tipTarget = end.position;
     this.tipVelocity = vec3.zero();
@@ -308,8 +346,38 @@ export class TaffyStrand {
     this.updateCentres(step, shape);
     this.geometry.update(shape, this.centres);
     this.pass.baseColor = new vec4(this.color.x, this.color.y, this.color.z, this.energy);
+    const end = this.end ? this.endColor : this.color;
+    // endColor is a custom shader param on Mat_TaffyGhostShader for the second surface light.
+    (this.pass as Pass & { endColor?: vec4 }).endColor = new vec4(end.x, end.y, end.z, 1);
     this.updateRipples(step);
     return true;
+  }
+
+  // Packs two frozen frames side by side so one material can show both surfaces.
+  private static sideBySideAtlas(left: Texture, right: Texture): Texture | null {
+    try {
+      const lw = left.getWidth();
+      const lh = left.getHeight();
+      const rw = right.getWidth();
+      const rh = right.getHeight();
+      const half = Math.max(lw, rw);
+      const height = Math.max(lh, rh);
+      const atlas = ProceduralTextureProvider.createWithFormat(half * 2, height, TextureFormat.RGBA8Unorm);
+      const out = atlas.control as ProceduralTextureProvider;
+      const blit = (src: Texture, x: number) => {
+        const w = src.getWidth();
+        const h = src.getHeight();
+        const data = new Uint8Array(w * h * 4);
+        (src.control as ProceduralTextureProvider).getPixels(0, 0, w, h, data);
+        out.setPixels(x, 0, w, h, data);
+      };
+      blit(left, 0);
+      blit(right, half);
+      return atlas;
+    } catch (error) {
+      print(`[TaffyStrand] Could not build a two-surface atlas: ${error}`);
+      return null;
+    }
   }
 
   destroy(): void {

@@ -46,6 +46,7 @@
     pokeRadiusCm: false
     referenceHz: false
     rings: false
+    rippleMaterial: false
     segments: false
     springDamping: false
     springStiffness: false
@@ -66,6 +67,7 @@
       synth: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       materialIndex: !<float> 0.000000
       detector: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      rippleMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       colorByMaterial: true
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
@@ -94,6 +96,7 @@
     - '// @input AssignableType_1 synth {"hint":"Optional synth; plays notes when strings are plucked or released"}'
     - '// @input float materialIndex {"hint":"Sound material used when nothing has been detected", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
     - '// @input AssignableType_2 detector {"hint":"Optional; samples the real surface look and material from the camera"}'
+    - '// @input Asset.Material rippleMaterial {"hint":"Normal-blend material used to lift the real surface; falls back to the string material"}'
     - '// @input bool colorByMaterial = true {"hint":"Colour strings by the sampled surface colour"}'
     - // @input float baseRadiusCm = 3.5
     - // @input float tipRadiusCm = 0.12
