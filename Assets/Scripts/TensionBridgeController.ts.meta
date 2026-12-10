@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/696f49c7-f69b-4f14-95eb-ce21be0fe39d>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 78a3c005-2679-4af1-a2fc-82297f2b2d54
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 78a3c005-2679-4af1-a2fc-82297f2b2d54
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 70cb4b5d-cccf-4563-960e-ffebe8fdf57a
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/70cb4b5d-cccf-4563-960e-ffebe8fdf57a>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 67e5f158-f160-422d-82b5-bfaf1811b8f3
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    baseTension: false
+    betaStiffening: false
+    couplingEfficiency: false
+    harmonicSnapAlpha: false
+    latchRadius: false
+    maxStrain: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - baseTension: !<float> 12.000000
+      betaStiffening: 2.400000
+      maxStrain: 1.750000
+      latchRadius: 0.030000
+      harmonicSnapAlpha: 0.850000
+      couplingEfficiency: 0.720000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input float baseTension = 12 {"hint":"Base resting tension T0 (Newtons)"}'
+    - '// @input float betaStiffening = 2.4 {"hint":"Exponential stiffening factor beta"}'
+    - '// @input float maxStrain = 1.75 {"hint":"Max strain before bridge snaps cleanly"}'
+    - '// @input float latchRadius = 0.03 {"hint":"Magnetic capture radius (meters) for docking onto Object B"}'
+    - '// @input float harmonicSnapAlpha = 0.85 {"hint":"Harmonic quantization pull [0 = continuous bend, 1 = strict scale lock]"}'
+    - '// @input float couplingEfficiency = 0.72 {"hint":"Coupling efficiency for sympathetic strikes [0..1]"}'

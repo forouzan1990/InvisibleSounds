@@ -1,0 +1,74 @@
+- !<AssetImportMetadata/b0739ac0-8b62-4871-8ebf-cceb1ffa98df>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 314478bc-e9fd-4123-b41d-b059cc5720a3
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 314478bc-e9fd-4123-b41d-b059cc5720a3
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> c0ce13cd-aaa3-4215-a692-75b9532bef47
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/c0ce13cd-aaa3-4215-a692-75b9532bef47>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 4cfebc55-5afc-4c81-acc7-a8bc851b5ce6
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    bootstrap: false
+    bridgeController: false
+    bridgeVisualizer: false
+    cameraObject: false
+    dominantHandSide: false
+    orbClear: false
+    orbLoop: false
+    orbMood: false
+    palmMicroMenu: false
+    synthEngine: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - bootstrap: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      bridgeController: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      bridgeVisualizer: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      synthEngine: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      palmMicroMenu: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      orbLoop: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      orbMood: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      orbClear: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      dominantHandSide: right
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input AssignableType_1 bootstrap
+    - // @input AssignableType_2 bridgeController
+    - // @input AssignableType_3 bridgeVisualizer
+    - // @input AssignableType_4 synthEngine
+    - '// @input SceneObject cameraObject {"hint":"Camera SceneObject for Palm-Up Micro-Menu facing check"}'
+    - '// @input SceneObject palmMicroMenu {"hint":"Parent SceneObject of the 3 palm micro-menu orbs"}'
+    - // @input SceneObject orbLoop
+    - // @input SceneObject orbMood
+    - // @input SceneObject orbClear
+    - "// @input string dominantHandSide = \"right\" {\"hint\":\"Dominant hand ('right' or 'left') used for primary pinch-drag & plucking\"}"

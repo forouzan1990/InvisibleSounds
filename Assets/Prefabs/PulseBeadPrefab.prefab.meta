@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/e2c2a4f6-1ea8-4bcc-b459-ae3ef714ba15>
+  ImportedAssetIds:
+    ObjectPrefab: !<reference> 6ab41a36-c6ab-4a68-92c5-b33b130320fb
+  ImporterName: ObjectPrefabImporter
+  PrimaryAsset: !<reference> 6ab41a36-c6ab-4a68-92c5-b33b130320fb
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    ObjectPrefab: !<own> 29e14cbf-78c9-4e98-acab-75f28a630b76
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<RenderMeshVisual/08cfbc5c-48bd-41db-4021-fbb6ab0fd77c>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> c0584664-d53f-4345-a8c9-0331193a4daf
+  Mesh: !<reference> 0157040f-beb0-40bd-b30d-c5f63de6d040
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<ObjectPrefabAssetData/29e14cbf-78c9-4e98-acab-75f28a630b76>
+  Prototype: !<ObjectOwner/25074e7d-25aa-4fde-af49-90d90fef74a1>
+    PackagePath: ""
+    objects:
+      - !<own> d2452fdf-d422-4605-5433-5d8cc359f641
+- !<SceneObject/d2452fdf-d422-4605-5433-5d8cc359f641>
+  PrefabRemaps:
+    []
+  Name: PulseBeadPrefab
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 08cfbc5c-48bd-41db-4021-fbb6ab0fd77c

@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/e895f7cb-849f-4f5f-bd18-2987c9949a56>
+  ImportedAssetIds:
+    ObjectPrefab: !<reference> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
+  ImporterName: ObjectPrefabImporter
+  PrimaryAsset: !<reference> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    ObjectPrefab: !<own> d6e6912c-e513-423e-afb8-d8ae2671e98a
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<SceneObject/0b0c4e45-1d20-4fa3-6861-67c58ccd6f25>
+  PrefabRemaps:
+    []
+  Name: AnchorDotPrefab
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 2936450e-310f-49bf-63c8-eeb12fff454e
+- !<RenderMeshVisual/2936450e-310f-49bf-63c8-eeb12fff454e>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> c5dbd790-b8ac-4f22-8ce9-3c221c9889fa
+  Mesh: !<reference> 0157040f-beb0-40bd-b30d-c5f63de6d040
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<ObjectPrefabAssetData/d6e6912c-e513-423e-afb8-d8ae2671e98a>
+  Prototype: !<ObjectOwner/276e9a63-dd72-45a9-9618-abaa9c726a47>
+    PackagePath: ""
+    objects:
+      - !<own> 0b0c4e45-1d20-4fa3-6861-67c58ccd6f25

@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/ed170c8f-3309-4ef4-9638-ad448e4eba4c>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> d3e68b59-3da7-48d4-abbb-bd7114f0d53f
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> d3e68b59-3da7-48d4-abbb-bd7114f0d53f
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 6fa6148f-3dd4-47c9-85d2-29c6a1b39226
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/6fa6148f-3dd4-47c9-85d2-29c6a1b39226>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: f26d7804-845f-4101-aa7c-d01c7cdd5884
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    cameraObject: false
+    enableInDesktopPreview: false
+    router: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - enableInDesktopPreview: true
+      router: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input bool enableInDesktopPreview = true {"hint":"Enable mouse and keyboard interaction in Desktop Preview"}'
+    - // @input AssignableType_1 router
+    - // @input SceneObject cameraObject

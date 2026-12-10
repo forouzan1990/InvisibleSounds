@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/f53801b5-3b27-470a-9824-6247967fb6a8>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1db826f2-14df-461c-9527-23828f297734
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1db826f2-14df-461c-9527-23828f297734
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> b948b911-f61f-4b64-ad34-2f33b459fec7
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/b948b911-f61f-4b64-ad34-2f33b459fec7>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: bd194c5c-f1d1-4e5f-b99d-cc2dda31b9e4
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    audioComponent: false
+    audioOutputAsset: false
+    bpm: false
+    enableAmbientBed: false
+    harmonicSnapAlpha: false
+    rootFrequency: false
+    sampleRate: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - audioOutputAsset: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      audioComponent: !<reference.AudioComponent> 00000000-0000-0000-0000-000000000000
+      sampleRate: !<float> 24000.000000
+      rootFrequency: !<float> 110.000000
+      harmonicSnapAlpha: 0.850000
+      bpm: !<float> 96.000000
+      enableAmbientBed: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Asset.AudioTrackAsset audioOutputAsset {"hint":"Assign an AudioTrackAsset configured as Audio Output"}'
+    - '// @input Component.AudioComponent audioComponent {"hint":"AudioComponent playing the AudioOutputAsset"}'
+    - '// @input float sampleRate = 24000 {"hint":"24000 Hz recommended for SPECS thermal/CPU balance"}'
+    - '// @input float rootFrequency = 110 {"hint":"Global root pitch in Hz (e.g. 110 Hz = A2)"}'
+    - '// @input float harmonicSnapAlpha = 0.85 {"hint":"Magnetic pull toward consonant scale intervals (0.0 - 1.0)"}'
+    - '// @input float bpm = 96 {"hint":"Tempo in BPM for the organic loop sequencer"}'
+    - '// @input bool enableAmbientBed = true {"hint":"Enable subtle ambient binaural bed (-24 dBFS)"}'

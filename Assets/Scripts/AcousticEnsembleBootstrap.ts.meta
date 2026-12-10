@@ -1,0 +1,59 @@
+- !<AssetImportMetadata/53ccddbc-6b06-4f42-b79b-3475c8ea0e50>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 9a75d0dd-142a-4367-a95e-5da8074d0a10
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 9a75d0dd-142a-4367-a95e-5da8074d0a10
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> ade27512-1762-4ff0-aa55-88b569fb7005
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/ade27512-1762-4ff0-aa55-88b569fb7005>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 33955e5d-2479-4f4e-bfef-e0cee0fb86ea
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    bridgeController: false
+    bridgeVisualizer: false
+    cameraObject: false
+    spawnDefaultDemoAnchors: false
+    synthEngine: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - synthEngine: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      bridgeController: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      bridgeVisualizer: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      spawnDefaultDemoAnchors: true
+      cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input AssignableType_1 synthEngine
+    - // @input AssignableType_2 bridgeController
+    - // @input AssignableType_3 bridgeVisualizer
+    - '// @input bool spawnDefaultDemoAnchors = true {"hint":"Spawn five playable material anchors 45 cm in front of the camera on startup"}'
+    - '// @input SceneObject cameraObject {"hint":"Optional Camera SceneObject used to position initial demo anchors in front of user"}'

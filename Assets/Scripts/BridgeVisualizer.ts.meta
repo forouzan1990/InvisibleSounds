@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/0a332ec6-3503-4c65-a661-0b8dc71156b3>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> ef65142d-4f48-43fc-9370-8894c8a7ff61
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> ef65142d-4f48-43fc-9370-8894c8a7ff61
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 527cf41b-e73e-4431-8c2a-594ea56e63bb
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/527cf41b-e73e-4431-8c2a-594ea56e63bb>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 12169da1-88d3-4fe6-b1c5-d7029912e4b1
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    anchorNodePrefab: false
+    bridgeController: false
+    cameraObject: false
+    dockRingMesh: false
+    pulseBeadPrefab: false
+    strandSegmentPrefab: false
+    strandSegments: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - bridgeController: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      anchorNodePrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      strandSegmentPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      pulseBeadPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      dockRingMesh: !<reference.RenderMesh> 00000000-0000-0000-0000-000000000000
+      cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      strandSegments: !<float> 14.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input AssignableType_1 bridgeController
+    - '// @input Asset.ObjectPrefab anchorNodePrefab {"hint":"Prefab for subtle breathing anchor dot + magnetic halo"}'
+    - '// @input Asset.ObjectPrefab strandSegmentPrefab {"hint":"Prefab for strand segment or procedural ribbon mesh with uTension & uColor uniforms"}'
+    - '// @input Asset.ObjectPrefab pulseBeadPrefab {"hint":"Prefab for traveling sympathetic impulse bead & loop rhythm spark"}'
+    - // @input Asset.RenderMesh dockRingMesh
+    - // @input SceneObject cameraObject
+    - '// @input float strandSegments = 14 {"hint":"Subdivisions per bridge strand for catenary sag + standing wave ripple"}'
