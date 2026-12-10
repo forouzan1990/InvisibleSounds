@@ -1869,7 +1869,7 @@
       maxPullCm: !<float> 45.000000
       grabRadiusCm: !<float> 6.000000
       allowAirStrings: true
-      attachRadiusCm: !<float> 6.000000
+      attachRadiusCm: !<float> 10.000000
       minAttachCm: !<float> 8.000000
       stringGrabRadiusCm: !<float> 3.000000
       pokeRadiusCm: 1.500000
