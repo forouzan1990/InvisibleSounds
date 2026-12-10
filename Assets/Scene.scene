@@ -1861,6 +1861,7 @@
       synth: !<MappingBased.AssignableType_1> b3de0aa9-6500-4b60-8414-f5bf0873e906
       materialIndex: !<float> 0.000000
       detector: !<MappingBased.AssignableType_2> 3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0
+      rippleMaterial: !<reference.Material> c79f36f3-d9d3-4846-921f-0cf42a310ff5
       colorByMaterial: true
       baseRadiusCm: 3.500000
       tipRadiusCm: 0.120000

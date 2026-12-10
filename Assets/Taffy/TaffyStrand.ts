@@ -1,6 +1,6 @@
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
 import { SKIRT_SCALE, StrandEnd, TaffyGeometry, TaffyShape } from "./TaffyGeometry";
-import { TaffyRipple } from "./TaffyRipple";
+import { SurfaceView, TaffyRipple } from "./TaffyRipple";
 
 export type StrandPhase = "held" | "attached" | "retract" | "gone";
 
@@ -85,7 +85,9 @@ export class TaffyStrand {
     private readonly baseMaterial: Material,
     private readonly tuning: StrandTuning,
     start: StrandEnd,
-    texture: Texture | null
+    texture: Texture | null,
+    private readonly surfaceView: SurfaceView | null = null,
+    private readonly rippleMaterial: Material | null = null
   ) {
     this.object = global.scene.createSceneObject("Taffy Strand");
     this.object.setParent(parent);
@@ -133,7 +135,6 @@ export class TaffyStrand {
 
   // Connects the free end to a second surface; the string then stays put and can be played.
   attach(end: StrandEnd, texture: Texture | null): void {
-    // The ripple has its own material, so it always gets this surface's own frozen frame.
     this.endRipple?.destroy();
     this.endRipple = this.makeRipple(end, texture);
     // One material holds one frozen frame, so the second flare only gets texture if it's the same frame.
@@ -226,10 +227,15 @@ export class TaffyStrand {
     }
   }
 
-  private makeRipple(end: StrandEnd, texture: Texture | null): TaffyRipple | null {
-    if (!texture || !end.patch) return null;
+  private makeRipple(end: StrandEnd, frozen: Texture | null = null): TaffyRipple | null {
+    // Needs a live camera or a frozen surface frame so the real surface can appear to lift.
+    if (!this.surfaceView?.texture && !frozen) return null;
+    const material = this.rippleMaterial ?? this.baseMaterial;
+    const view = this.surfaceView ?? { texture: frozen, uvAt: () => null };
     const inner = this.tuning.baseRadiusCm * SKIRT_SCALE * 0.75;
-    return new TaffyRipple(this.object, this.baseMaterial, texture, end.position, end.normal, end.patch, inner);
+    return new TaffyRipple(
+      this.object, material, view, end.position, end.normal, inner, end.patch, frozen
+    );
   }
 
   private updateRipples(dt: number): void {
@@ -240,8 +246,8 @@ export class TaffyStrand {
       (hit.atStart ? this.startRipple : this.endRipple)?.trigger(hit.strength);
       this.rippleHits.splice(i, 1);
     }
-    this.startRipple?.update(dt, this.color);
-    this.endRipple?.update(dt, this.color);
+    this.startRipple?.update(dt);
+    this.endRipple?.update(dt);
   }
 
   beginBend(p: number, target: vec3): void {

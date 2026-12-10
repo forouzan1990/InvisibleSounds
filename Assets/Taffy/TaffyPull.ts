@@ -68,6 +68,10 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @allowUndefined
   @hint("Optional; samples the real surface look and material from the camera")
   detector: MaterialDetector;
+  @input
+  @allowUndefined
+  @hint("Normal-blend material used to lift the real surface; falls back to the string material")
+  rippleMaterial: Material;
   @input @hint("Colour strings by the sampled surface colour") colorByMaterial: boolean = true;
 
   @input baseRadiusCm: number = 3.5;
@@ -478,7 +482,15 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     let appearance = this.appearance(samplePoint, normal);
     if (airSample) appearance = { texture: null, patch: null, color: appearance.color };
     const start: StrandEnd = { position, normal: normal.normalize(), patch: appearance.patch };
-    const strand = new TaffyStrand(this.getSceneObject(), this.baseMaterial, this, start, appearance.texture);
+    const strand = new TaffyStrand(
+      this.getSceneObject(),
+      this.baseMaterial,
+      this,
+      start,
+      appearance.texture,
+      this.surfaceView(),
+      this.rippleMaterial ?? this.baseMaterial
+    );
     this.applyMaterial(strand, samplePoint, appearance);
     this.strands.push(strand);
     const c = appearance.color;
@@ -548,6 +560,16 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   }
 
   // ---------- Surface appearance ----------
+
+  // Live camera view so ripples can lift the real surface instead of a stamped VFX layer.
+  private surfaceView(): { texture: Texture | null; uvAt(world: vec3): vec2 | null } | null {
+    if (!this.detector?.liveTexture) return null;
+    const detector = this.detector;
+    return {
+      get texture() { return detector.liveTexture; },
+      uvAt: (world) => detector.surfaceUV(world)
+    };
+  }
 
   private prefetch(position: vec3, normal: vec3): void {
     if (!this.detector) return;

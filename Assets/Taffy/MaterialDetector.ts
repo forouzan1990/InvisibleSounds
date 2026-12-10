@@ -49,6 +49,17 @@ export class MaterialDetector extends BaseScriptComponent {
     return this.ready;
   }
 
+  // Live device camera feed, used by surface ripples so the real surface can appear to move.
+  get liveTexture(): Texture | null {
+    return this.cameraTexture;
+  }
+
+  // Shader UV of a world point in the live camera (origin bottom-left). Null if off-screen.
+  surfaceUV(world: vec3): vec2 | null {
+    const point = this.imagePoint(world);
+    return point ? new vec2(point.x, 1 - point.y) : null;
+  }
+
   // True while a Gemini request is in flight.
   get isClassifying(): boolean {
     return this.classifying && this.pending !== null;
