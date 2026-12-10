@@ -1623,7 +1623,6 @@
   ScriptAsset: !<reference> 37976aca-6847-44c8-88d9-5edb6aadbbf2
   ScriptInputsDefault:
     openAIToken: true
-    googleToken: true
     snapToken: true
     enableLogging: true
     enableLoggingLifecycle: true

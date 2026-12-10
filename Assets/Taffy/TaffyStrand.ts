@@ -1,5 +1,6 @@
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
-import { StrandEnd, TaffyGeometry, TaffyShape } from "./TaffyGeometry";
+import { SKIRT_SCALE, StrandEnd, TaffyGeometry, TaffyShape } from "./TaffyGeometry";
+import { TaffyRipple } from "./TaffyRipple";
 
 export type StrandPhase = "held" | "attached" | "retract" | "gone";
 
@@ -36,6 +37,11 @@ export type StringHit = { p: number; distance: number; point: vec3 };
 const MODES = 4;
 const MAX_PLUCKS = 4;
 const MAX_BEND_CM = 7;
+// Speed of the visible pulse that runs from a pluck to each anchored surface.
+const PULSE_SPEED_CM_PER_SEC = 110;
+const PULSE_WIDTH = 0.06; // fraction of the string length
+
+type RippleHit = { at: number; atStart: boolean; strength: number };
 
 // One taffy string: pulled out of a surface by a hand, optionally connected to a second
 // surface, and playable by poking or pinch-plucking anywhere along its length.
@@ -70,10 +76,13 @@ export class TaffyStrand {
   private bend: { p: number; target: vec3 } | null = null;
   private resetTrail = false;
   private texture: Texture | null;
+  private startRipple: TaffyRipple | null = null;
+  private endRipple: TaffyRipple | null = null;
+  private readonly rippleHits: RippleHit[] = [];
 
   constructor(
     parent: SceneObject,
-    baseMaterial: Material,
+    private readonly baseMaterial: Material,
     private readonly tuning: StrandTuning,
     start: StrandEnd,
     texture: Texture | null
@@ -97,6 +106,7 @@ export class TaffyStrand {
     if (texture) this.pass.baseTex = texture;
 
     this.start = start.patch && !texture ? { position: start.position, normal: start.normal, patch: null } : start;
+    this.startRipple = this.makeRipple(this.start, texture);
     this.tip = start.position.add(start.normal.uniformScale(0.5));
     this.tipTarget = this.tip;
     this.geometry.centreline(this.shape(), this.targets);
@@ -123,6 +133,9 @@ export class TaffyStrand {
 
   // Connects the free end to a second surface; the string then stays put and can be played.
   attach(end: StrandEnd, texture: Texture | null): void {
+    // The ripple has its own material, so it always gets this surface's own frozen frame.
+    this.endRipple?.destroy();
+    this.endRipple = this.makeRipple(end, texture);
     // One material holds one frozen frame, so the second flare only gets texture if it's the same frame.
     const shared = texture !== null && (this.texture === null || texture === this.texture);
     if (shared && !this.texture) {
@@ -154,10 +167,16 @@ export class TaffyStrand {
       const previous = this.start;
       this.start = this.end;
       this.end = previous;
+      const ripple = this.startRipple;
+      this.startRipple = this.endRipple;
+      this.endRipple = ripple;
       this.offsets.reverse();
       this.offsetVelocities.reverse();
       this.previousTargets.reverse();
     }
+    this.endRipple?.destroy();
+    this.endRipple = null;
+    this.rippleHits.length = 0;
     this.tip = this.end.position;
     this.tipTarget = this.tip;
     this.end = null;
@@ -193,9 +212,36 @@ export class TaffyStrand {
   pluck(p: number, amplitude: number, side: vec3): void {
     this.lastPluckP = Math.max(0.03, Math.min(0.97, p));
     this.lastPluckSide = side;
-    this.plucks.push({ at: getTime(), p: this.lastPluckP, amplitude, side });
+    const now = getTime();
+    this.plucks.push({ at: now, p: this.lastPluckP, amplitude, side });
     if (this.plucks.length > MAX_PLUCKS) this.plucks.shift();
     this.energy = 1.7;
+
+    // The pulse reaches each anchored surface after travelling along the string.
+    const length = Math.max(1, this.length);
+    const strength = Math.min(1, amplitude / 3);
+    this.rippleHits.push({ at: now + (this.lastPluckP * length) / PULSE_SPEED_CM_PER_SEC, atStart: true, strength });
+    if (this.end) {
+      this.rippleHits.push({ at: now + ((1 - this.lastPluckP) * length) / PULSE_SPEED_CM_PER_SEC, atStart: false, strength });
+    }
+  }
+
+  private makeRipple(end: StrandEnd, texture: Texture | null): TaffyRipple | null {
+    if (!texture || !end.patch) return null;
+    const inner = this.tuning.baseRadiusCm * SKIRT_SCALE * 0.75;
+    return new TaffyRipple(this.object, this.baseMaterial, texture, end.position, end.normal, end.patch, inner);
+  }
+
+  private updateRipples(dt: number): void {
+    const now = getTime();
+    for (let i = this.rippleHits.length - 1; i >= 0; i--) {
+      const hit = this.rippleHits[i];
+      if (now < hit.at) continue;
+      (hit.atStart ? this.startRipple : this.endRipple)?.trigger(hit.strength);
+      this.rippleHits.splice(i, 1);
+    }
+    this.startRipple?.update(dt, this.color);
+    this.endRipple?.update(dt, this.color);
   }
 
   beginBend(p: number, target: vec3): void {
@@ -256,6 +302,7 @@ export class TaffyStrand {
     this.updateCentres(step, shape);
     this.geometry.update(shape, this.centres);
     this.pass.baseColor = new vec4(this.color.x, this.color.y, this.color.z, this.energy);
+    this.updateRipples(step);
     return true;
   }
 
@@ -320,6 +367,7 @@ export class TaffyStrand {
     const visibleHz = this.tuning.twangHz * feel.twangHz * Math.sqrt(25 / Math.max(5, this.length));
     const bendOffset = this.bendOffset();
     const bendP = this.bend ? this.bend.p : 0;
+    const pulseSpeed = PULSE_SPEED_CM_PER_SEC / Math.max(1, this.length);
 
     // Ring spacing changes when an end connects or detaches; don't read that as motion.
     if (this.resetTrail) {
@@ -349,10 +397,26 @@ export class TaffyStrand {
         centre = centre.add(bendOffset.uniformScale(tent));
       }
       for (const pluck of this.plucks) {
-        centre = centre.add(pluck.side.uniformScale(this.waveAt(pluck, t, now - pluck.at, visibleHz)));
+        const age = now - pluck.at;
+        const wave = this.waveAt(pluck, t, age, visibleHz) + this.pulseAt(pluck, t, age, pulseSpeed);
+        centre = centre.add(pluck.side.uniformScale(wave));
       }
       this.centres[i] = centre;
     }
+  }
+
+  // Two bumps leaving the pluck point toward each end, gone once they reach the surfaces.
+  private pulseAt(pluck: Pluck, s: number, age: number, speed: number): number {
+    const travelled = age * speed;
+    if (travelled > 1) return 0;
+    const fade = 0.45 * pluck.amplitude * (1 - travelled);
+    let sum = 0;
+    for (const front of [pluck.p - travelled, pluck.p + travelled]) {
+      if (front < 0 || front > 1) continue;
+      const d = (s - front) / PULSE_WIDTH;
+      sum += Math.exp(-d * d);
+    }
+    return fade * sum * Math.sin(Math.PI * s);
   }
 
   // A plucked string fixed at both ends: a triangle released at p, split into its first modes.
