@@ -1,5 +1,5 @@
 // Fixed-topology tube that is reshaped in place every frame: a soft skirt on the surface,
-// a concave flare and a long thinning neck that ends as a string at the pinch tip.
+// a short concave flare, then a thin string out to the pinch tip.
 
 export type TaffyShape = {
   anchor: vec3;
@@ -7,7 +7,8 @@ export type TaffyShape = {
   tip: vec3;
   baseRadius: number;
   tipRadius: number;
-  stretch: number; // 0..1, sharpens the neck as the pull gets longer
+  coneLength: number; // cm along the strand over which the base flare thins into string
+  stretch: number; // 0..1, thins the string as the pull gets longer
 };
 
 const FLOATS_PER_VERTEX = 8;
@@ -17,6 +18,7 @@ export class TaffyGeometry {
   private readonly builder: MeshBuilder;
   private readonly vertex = new Array<number>(FLOATS_PER_VERTEX).fill(0);
   readonly ringT: number[] = [];
+  private readonly arcLengths: number[] = [];
 
   constructor(readonly rings: number, private readonly segments: number) {
     this.builder = new MeshBuilder([
@@ -28,7 +30,7 @@ export class TaffyGeometry {
     this.builder.indexType = MeshIndexType.UInt16;
 
     // Rings are packed toward the surface, where the radius changes fastest.
-    for (let r = 0; r < rings; r++) this.ringT.push(Math.pow(r / (rings - 1), 1.6));
+    for (let r = 0; r < rings; r++) this.ringT.push(Math.pow(r / (rings - 1), 2.2));
 
     const columns = segments + 1;
     const zeros = new Array<number>(rings * columns * FLOATS_PER_VERTEX).fill(0);
@@ -59,16 +61,28 @@ export class TaffyGeometry {
     }
   }
 
-  radiusAt(shape: TaffyShape, t: number): number {
-    const neckPower = 1.6 + shape.stretch * 1.8;
-    const flare = 1 + (1.5 + 3 * shape.stretch) * t;
-    return shape.tipRadius + (shape.baseRadius - shape.tipRadius) * Math.pow(1 - t, neckPower) / flare;
+  // `distance` is measured along the strand from the surface, `length` is the whole strand.
+  radiusAt(shape: TaffyShape, distance: number, length: number): number {
+    const string = shape.tipRadius * (1 - 0.45 * shape.stretch);
+    const cone = Math.max(0.5, Math.min(shape.coneLength, length * 0.6));
+    const x = Math.min(1, distance / cone);
+    // Steep concave flare off the surface that eases flat into the string.
+    const flare = Math.pow(1 - x, 2.6);
+    // The last few cm pinch slightly, like a string held between fingertips.
+    const fromTip = Math.max(0, length - distance);
+    const pinch = 0.55 + 0.45 * Math.min(1, fromTip / 3);
+    return string * pinch + (shape.baseRadius - string) * flare;
   }
 
   update(shape: TaffyShape, centres: vec3[]): void {
     const normal = shape.normal;
     let side = this.perpendicular(normal);
     const columns = this.segments + 1;
+
+    const along = this.arcLengths;
+    along[0] = 0;
+    for (let r = 1; r < this.rings; r++) along[r] = along[r - 1] + centres[r].distance(centres[r - 1]);
+    const length = Math.max(along[this.rings - 1], 0.001);
 
     for (let r = 0; r < this.rings; r++) {
       const t = this.ringT[r];
@@ -86,7 +100,7 @@ export class TaffyGeometry {
       const up = tangent.cross(side);
 
       // The first ring lies flat on the surface, wider than the flare, so the ghost blends in.
-      const radius = isSkirt ? shape.baseRadius * SKIRT_SCALE : this.radiusAt(shape, t);
+      const radius = isSkirt ? shape.baseRadius * SKIRT_SCALE : this.radiusAt(shape, along[r], length);
 
       for (let s = 0; s <= this.segments; s++) {
         const angle = (s / this.segments) * Math.PI * 2;

@@ -33,6 +33,7 @@
     cameraObject: false
     color: false
     colorByMaterial: false
+    coneLengthCm: false
     cursorPrefab: false
     detector: false
     grabRadiusCm: false
@@ -64,6 +65,7 @@
       colorByMaterial: true
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
+      coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
       snapPullCm: !<float> 70.000000
       grabRadiusCm: !<float> 6.000000
@@ -85,7 +87,8 @@
     - '// @input AssignableType_2 detector {"hint":"Optional; detects the real surface material from the camera"}'
     - '// @input bool colorByMaterial = true {"hint":"Tint the ghost by the detected material"}'
     - // @input float baseRadiusCm = 3.5
-    - // @input float tipRadiusCm = 0.2
+    - // @input float tipRadiusCm = 0.12
+    - '// @input float coneLengthCm = 5 {"hint":"Length of the thick flare before it becomes string"}'
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
     - '// @input float snapPullCm = 70 {"hint":"Beyond this the taffy snaps and springs back"}'
     - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'

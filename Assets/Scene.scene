@@ -1841,6 +1841,7 @@
   ScriptInputsDefault:
     materialIndex: true
     colorByMaterial: true
+    coneLengthCm: true
     maxPullCm: true
     snapPullCm: true
     grabRadiusCm: true
@@ -1858,7 +1859,8 @@
       detector: !<MappingBased.AssignableType_2> 3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0
       colorByMaterial: true
       baseRadiusCm: 3.500000
-      tipRadiusCm: 0.200000
+      tipRadiusCm: 0.120000
+      coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
       snapPullCm: !<float> 70.000000
       grabRadiusCm: !<float> 6.000000
@@ -1866,7 +1868,7 @@
       springDamping: !<float> 9.000000
       lag: 0.550000
       twangHz: !<float> 9.000000
-      rings: !<float> 22.000000
+      rings: !<float> 32.000000
       segments: !<float> 20.000000
       color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 1.000000}
   ScriptTypes:

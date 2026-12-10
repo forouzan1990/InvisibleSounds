@@ -47,7 +47,8 @@ export class TaffyPull extends BaseScriptComponent {
   @input @hint("Tint the ghost by the detected material") colorByMaterial: boolean = true;
 
   @input baseRadiusCm: number = 3.5;
-  @input tipRadiusCm: number = 0.2;
+  @input tipRadiusCm: number = 0.12;
+  @input @hint("Length of the thick flare before it becomes string") coneLengthCm: number = 5;
   @input @hint("Pull length that counts as fully stretched") maxPullCm: number = 45;
   @input @hint("Beyond this the taffy snaps and springs back") snapPullCm: number = 70;
   @input @hint("Pinch must start within this distance of the surface") grabRadiusCm: number = 6;
@@ -404,6 +405,7 @@ export class TaffyPull extends BaseScriptComponent {
       tip: this.tip,
       baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * grow * (1 - 0.3 * stretch)),
       tipRadius: this.tipRadiusCm,
+      coneLength: this.coneLengthCm,
       stretch
     };
   }

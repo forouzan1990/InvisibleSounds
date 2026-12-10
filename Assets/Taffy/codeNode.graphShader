@@ -99,10 +99,10 @@ Nodes:
             	float rim = pow(1.0 - abs(dot(n, v)), 1.2);
             
             	float baseFade = smoothstep(0.0, 0.15, t);
-            	float tipGlow = smoothstep(0.82, 1.0, t);
+            	float tipGlow = smoothstep(0.97, 1.0, t);
             	float flow = 0.5 + 0.5 * sin(t * 28.0 - system.getTimeElapsed() * 7.0);
             
-            	float intensity = (0.45 + 0.55 * rim + 0.12 * flow * rim) * baseFade + 0.55 * tipGlow;
+            	float intensity = (0.45 + 0.55 * rim + 0.12 * flow * rim) * baseFade + 0.35 * tipGlow;
             	intensity *= colorInput1.a;
             	result = vec4(colorInput1.rgb * intensity, intensity);
             }
