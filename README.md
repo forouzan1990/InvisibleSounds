@@ -5,9 +5,9 @@ InvisibleSound is a spatial musical instrument for SPECS. Connect musical anchor
 ## Setup
 
 1. Clone this repository and open `InvisibleSound.esproj` in Lens Studio **5.25.2**. The verified build used **5.25.2.26120502** and **InteractionKit 4.0.0**. The scene, asset metadata, and native packages are bundled.
-2. Verify the project targets **SPECS**, then run and focus **Preview 1**. The editor starts in the top-down drum view. Turn off **Desktop Top Down** on the **Resonance Pools D1** object to use the original camera and Desktop anchor and string controls below. Desktop anchor placement uses a fixed simulated plane. SPECS uses the world-tracked camera with both instruments active.
+2. Verify the project targets **SPECS**, then run and focus **Preview 1**. The original world-tracked stereo camera is the default in Preview and on SPECS. Anchors, strings, and drums share that view. Desktop anchor placement uses a fixed simulated plane. For mouse-only drum testing, enable **Desktop Top Down** on the **Resonance Pools D1** object in the Inspector, then refresh Preview.
 3. The workspace starts empty. Turn on `spawnDefaultDemoAnchors` in the `AcousticEnsembleBootstrap` Inspector to start with the five demo anchors. During a session, use **Anchors → Workspace → Reset Empty** or **Reset Demo**.
-4. For physical validation, connect SPECS and run the project on the device from Lens Studio.
+4. Follow the [SPECS hardware test](#specs-hardware-test) to validate on the device.
 
 The project regenerates local caches and scripting references on open. The included asset and scene structure is listed in the [file manifest](docs/FILE-MANIFEST.md).
 
@@ -44,7 +44,7 @@ Draw up to three drums on horizontal, vertical, or inclined surfaces. Each drum 
 
 | Mode | Controls |
 |---|---|
-| Desktop top-down | Left-drag a closed circle in empty space. Click a drum or Shift-click for a stronger strike. **R** resets the drums and **Z** toggles the debug grid. |
+| Desktop top-down | Enable **Desktop Top Down**. Left-drag a closed circle in empty space. Click a drum or Shift-click for a stronger strike. **R** resets the drums and **Z** toggles the debug grid. |
 | SPECS | Hold thumb to middle finger on either hand and trace a circle with your free index fingertip. Release to place. Tap with either index finger and withdraw before tapping again. Hold the drawing gesture with both hands for 0.8 seconds to reset the drums. |
 
 All three drums use `TomH_HitS_v3_rr1_Mid.wav`, an acoustic tom stick hit recorded by Versilian Studios and the Versilian Community Sample Library contributors under **CC0 1.0**. Its fifteen tuned variations are bundled with the project. [Source recording](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Tom%201/Stick/TomH_HitS_v3_rr1_Mid.wav) · [Library and license](https://github.com/sgossner/VCSL) · [Audio and tuning details](docs/RESONANCE-POOLS-AUDIO.md)
@@ -70,7 +70,9 @@ Implementation details and historical design decisions are documented in the [pr
 | Desktop stress frame time | **101 ms p95** |
 | Object cleanup | Thirty placement/removal cycles retained zero extra scene objects |
 
-**Resonance Pools scripted Preview passed.** Desktop and simulated spatial checks covered circle creation, all five zones on each drum, overlapping ripples, both chords, two-hand strikes, tracking loss, and reset. Simulated horizontal, vertical, and inclined drums held their world poses as the Preview camera moved.
+**Desktop Preview:** Automated mouse and keyboard tests passed for top-down drawing, Shift-click, both chords, and reset. The default stereo view also supported placing and connecting anchors with the Desktop controls.
+
+**Simulated spatial Preview:** A connected string and three drums played in the same scene. Simulated horizontal, vertical, and inclined drums kept their world poses through camera movement. Checks covered all fifteen zones, independent hands, tracking loss, invalid hits, reset, and input priority for menus, placement, and strings.
 
 | Drum validation | Result |
 |---|---|
@@ -80,3 +82,10 @@ Implementation details and historical design decisions are documented in the [pr
 | Both stress runs | **Six voices**, no clipping |
 
 **Pending manual and hardware validation** — Final Desktop hands-on controls and listening sign-off, physical SPECS gestures and surface acquisition, world stability during head movement and relocalization, audible device playback, and device frame time, memory, and thermal profiling.
+
+## SPECS hardware test
+
+1. Connect an awake device to Lens Studio, choose **Preview Lens**, and open the draft on SPECS. [Snap device setup](https://www.developers.snap.com/spectacles/get-started/start-building/connecting-lens-studio-to-spectacles) · [Running a draft](https://www.developers.snap.com/spectacles/get-started/start-building/test-lens-on-spectacles)
+2. Place two anchors and connect them. Exit anchor placement, then hold thumb to middle finger and trace with the free index fingertip on a tabletop, wall, and inclined surface. Release to place each circle. Move your head and verify the drums stay fixed.
+3. Tap and withdraw with both hands. Check all five zones, audible playback, and golden chord ripples. Open anchor placement and try the drawing pose, then try latching, cutting, and unhooking a string near a drum. Each gesture should affect its intended instrument.
+4. Lose tracking during a stroke and aim off a surface before trying again. Verify no drum is created in either case. Hold the drawing gesture with both hands for 0.8 seconds and check that only the drums reset.

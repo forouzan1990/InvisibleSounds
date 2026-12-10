@@ -7,7 +7,14 @@ import type { WorldSurfaceQuery } from "../WorldSurfaceQuery";
 
 type SurfaceQuery = Pick<WorldSurfaceQuery, "setActive" | "update" | "fresh">;
 export type PoolHand = { tip: vec3; middlePinchCm: number; indexPinching: boolean };
-type HandState = { previous: vec3 | null; armed: boolean[]; drawHeld: boolean; opened: boolean; reserved: boolean };
+type HandState = {
+  previous: vec3 | null;
+  armed: boolean[];
+  struckSlot: number;
+  drawHeld: boolean;
+  opened: boolean;
+  reserved: boolean;
+};
 type Drawing = { owner: number; plane: SurfacePlane | null; points: SurfacePoint[] };
 
 const CONTACT_CM = 0.45;
@@ -20,7 +27,8 @@ const RESET_HOLD_SEC = 0.8;
 
 export class SpatialDrumHands {
   private readonly hands: HandState[] = Array.from({ length: 2 }, () => ({
-    previous: null, armed: new Array<boolean>(MAX_DRUMS).fill(false), drawHeld: false, opened: false, reserved: false
+    previous: null, armed: new Array<boolean>(MAX_DRUMS).fill(false), struckSlot: -1,
+    drawHeld: false, opened: false, reserved: false
   }));
   private drawing: Drawing | null = null;
   private bothHeldAt = -1;
@@ -38,6 +46,11 @@ export class SpatialDrumHands {
     return this.hands[side === "left" ? 0 : 1].reserved;
   }
 
+  public isDrawingWith(side: "left" | "right"): boolean {
+    const index = side === "left" ? 0 : 1;
+    return this.hands[index].drawHeld || this.drawing?.owner === index;
+  }
+
   public update(left: PoolHand | null, right: PoolHand | null, eye: vec3, now: number, dt: number): void {
     this.prepareHand(this.hands[0], left);
     this.prepareHand(this.hands[1], right);
@@ -48,6 +61,7 @@ export class SpatialDrumHands {
       if (this.bothHeldAt < 0) {
         this.bothHeldAt = now;
         this.cancelDrawing();
+        for (const hand of this.hands) this.clearStrike(hand);
       }
       if (now - this.bothHeldAt >= RESET_HOLD_SEC) this.reset();
       return;
@@ -81,8 +95,7 @@ export class SpatialDrumHands {
       state.opened = false;
       state.drawHeld = false;
       state.reserved = false;
-      state.previous = null;
-      state.armed.fill(false);
+      this.clearStrike(state);
       return;
     }
     if (hand.middlePinchCm >= 3.2) state.opened = true;
@@ -139,16 +152,24 @@ export class SpatialDrumHands {
     this.query.setActive(false);
   }
 
+  private clearStrike(state: HandState): void {
+    state.previous = null;
+    state.armed.fill(false);
+    state.struckSlot = -1;
+  }
+
   private trackStrike(state: HandState, hand: PoolHand | null, dt: number): void {
     if (!hand || hand.indexPinching || state.reserved) {
-      state.previous = null;
-      state.armed.fill(false);
+      this.clearStrike(state);
       return;
     }
     const previous = state.previous;
     state.previous = hand.tip;
     const continuous = previous && dt > 0 && dt < 0.12 && previous.distance(hand.tip) < 18;
-    if (!continuous) state.armed.fill(false);
+    if (!continuous) {
+      state.armed.fill(false);
+      state.struckSlot = -1;
+    }
     let bestHit: DrumHit | null = null;
     let firstCrossing = Infinity;
     let strong = false;
@@ -156,14 +177,22 @@ export class SpatialDrumHands {
       if (!drum.plane) continue;
       const point = drum.plane.local(hand.tip);
       const radius = Math.hypot(point.x - drum.center.x, point.z - drum.center.z);
-      if (radius <= drum.radius + 1.5 && Math.abs(point.y) <= 5) state.reserved = true;
+      if (state.struckSlot === drum.slot) {
+        if (radius > drum.radius + 1.5 || point.y >= WITHDRAW_CM || point.y < -3) state.struckSlot = -1;
+        else state.reserved = true;
+      }
       if (point.y >= WITHDRAW_CM) state.armed[drum.slot] = true;
-      if (!continuous || !state.armed[drum.slot] || point.y > CONTACT_CM || point.y < -3) continue;
+      if (!continuous || !state.armed[drum.slot] || point.y > WITHDRAW_CM + 1 || point.y < -3) continue;
       const from = drum.plane.local(previous);
       if (from.y <= CONTACT_CM) continue;
       const speed = (from.y - point.y) / dt;
+      if (speed < APPROACH_CM_PER_SEC) continue;
+      if (point.y > CONTACT_CM) {
+        if (radius <= drum.radius) state.reserved = true;
+        continue;
+      }
       const fraction = (from.y - CONTACT_CM) / (from.y - point.y);
-      if (speed < APPROACH_CM_PER_SEC || fraction >= firstCrossing) continue;
+      if (fraction >= firstCrossing) continue;
       const hit = this.drums.hitDrum(drum, {
         x: from.x + (point.x - from.x) * fraction,
         y: 0,
@@ -176,6 +205,7 @@ export class SpatialDrumHands {
     }
     if (bestHit) {
       state.armed[bestHit.drum.slot] = false;
+      state.struckSlot = bestHit.drum.slot;
       state.reserved = true;
       this.strike(bestHit, strong);
     }

@@ -53,7 +53,7 @@
       drumSamples: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
       drumOutput: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
       handRouter: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
-      desktopTopDown: true
+      desktopTopDown: false
   ScriptTypes:
     -
       {}
@@ -65,4 +65,4 @@
     - // @input Asset.AudioTrackAsset drumSamples
     - // @input Asset.AudioTrackAsset drumOutput
     - // @input AssignableType_1 handRouter
-    - '// @input bool desktopTopDown = true {"hint":"Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera."}'
+    - '// @input bool desktopTopDown {"hint":"Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera."}'

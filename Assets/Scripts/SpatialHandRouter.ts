@@ -57,8 +57,9 @@ export class SpatialHandRouter extends BaseScriptComponent {
   dominantHandSide: string = "right";
   public surfacePlacement!: SurfaceAnchorPlacement;
   public resonancePoolInput: {
-    update(dt: number, blocked: boolean): void;
+    update(dt: number, blocked: boolean, stringHand?: "left" | "right"): void;
     usesHand(side: "left" | "right"): boolean;
+    isDrawingWith(side: "left" | "right"): boolean;
   } | null = null;
   private worldTracking: DeviceTracking | null = null;
   private placementNeedsOpenHand = true;
@@ -136,19 +137,28 @@ export class SpatialHandRouter extends BaseScriptComponent {
         this.pokeCooldowns.set(key, val - dt);
       }
     });
-    this.resonancePoolInput?.update(dt, this.surfacePlacement.active || this.nativeMenuContact);
-    if (!this.desktopInputActive) {
-      if (!this.surfacePlacement.active) this.processFretHand();
+    if (this.desktopInputActive) {
+      this.resonancePoolInput?.update(dt, this.surfacePlacement.active);
+    } else {
       const menuConsumedInput = this.processNonDominantPalmMenu();
-      if (this.surfacePlacement.active) this.processPlacementHand();
-      else if (!menuConsumedInput) this.processDominantHand(dt);
+      const placing = this.surfacePlacement.active;
+      const hand = this.dominantHand;
+      const scissors = !placing && !menuConsumedInput && !!hand?.isTracked() &&
+        !hand.isPinching() && !this.wasPinching && this.isScissorsPose(hand);
+      const ownsString = this.activeSourceAnchorId !== null || this.unhookTarget !== null || scissors;
+      this.resonancePoolInput?.update(dt, placing || menuConsumedInput, ownsString ? hand?.handType : undefined);
+      if (placing) this.processPlacementHand();
+      else {
+        this.processFretHand();
+        if (!menuConsumedInput) this.processDominantHand(dt, scissors);
+      }
     }
     if (this.palmMicroMenu?.enabled) this.updateMenuAppearance();
   }
   // =========================================================================
   // 1. Dominant Hand: Proximity Halo -> Pinch Drag -> Latch -> Pluck / Poke
   // =========================================================================
-  private processDominantHand(dt: number): void {
+  private processDominantHand(dt: number, scissors: boolean): void {
     const hand = this.dominantHand;
     const ownsPinch = this.activeSourceAnchorId !== null || this.unhookTarget !== null;
     if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip ||
@@ -159,7 +169,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
     const indexPos = hand.indexTip.position;
     const pinchMidpoint = indexPos.add(hand.thumbTip.position).uniformScale(0.5);
     const pinching = hand.isPinching();
-    if (!pinching && !this.wasPinching && this.isScissorsPose(hand)) {
+    if (scissors) {
       if (this.scissorsTime === 0) this.bridgeController.clearUnhookTap();
       this.scissorsTime += dt;
       this.bridgeVisualizer.setPinchProximityPosition(null);
@@ -450,7 +460,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
     this.setMenuPose(camera.screenSpaceToWorldSpace(new vec2(x, y), depth));
     const dominant = this.dominantHand;
     const fingertip = dominant?.isTracked() && !dominant.isPinching() && this.activeSourceAnchorId === null
-      && !this.resonancePoolInput?.usesHand(dominant.handType)
+      && this.unhookTarget === null && !this.resonancePoolInput?.isDrawingWith(dominant.handType)
       ? dominant.indexTip?.position : null;
     return this.routePalmMenuContact(fingertip ?? null);
   }

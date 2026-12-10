@@ -29,7 +29,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   @input handRouter!: SpatialHandRouter;
   @input
   @hint("Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera.")
-  desktopTopDown: boolean = true;
+  desktopTopDown: boolean = false;
 
   private readonly drums = new DrumManager();
   private readonly harmony = new DrumHarmony();
@@ -144,7 +144,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     );
     this.spatial = spatial;
     this.handRouter.resonancePoolInput = {
-      update: (dt, blocked) => {
+      update: (dt, blocked, stringHand) => {
         const status = tracking.getNativeARTrackingState();
         if (blocked || tracking.getActualDeviceTrackingMode() !== DeviceTrackingMode.World ||
             (status !== NativeARTrackingState.Normal && status !== NativeARTrackingState.Unsupported)) {
@@ -152,9 +152,11 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
           return;
         }
         const eye = this.sourceCameraObject.getTransform().getWorldPosition();
-        spatial.update(this.readHand(left), this.readHand(right), eye, getTime(), dt);
+        spatial.update(stringHand === "left" ? null : this.readHand(left),
+          stringHand === "right" ? null : this.readHand(right), eye, getTime(), dt);
       },
-      usesHand: side => spatial.usesHand(side)
+      usesHand: side => spatial.usesHand(side),
+      isDrawingWith: side => spatial.isDrawingWith(side)
     };
     this.createEvent("WorldTrackingResetEvent").bind(() => this.reset());
     this.createEvent("UpdateEvent").bind(() => this.view.update(getTime()));
