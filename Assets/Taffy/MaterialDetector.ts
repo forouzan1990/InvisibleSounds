@@ -49,6 +49,11 @@ export class MaterialDetector extends BaseScriptComponent {
     return this.ready;
   }
 
+  // True while a Gemini request is in flight.
+  get isClassifying(): boolean {
+    return this.classifying && this.pending !== null;
+  }
+
   materialNear(position: vec3): MaterialPreset | null {
     let best: CacheEntry | null = null;
     let bestDistance = this.cacheRadiusCm;

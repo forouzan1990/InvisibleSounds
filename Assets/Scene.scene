@@ -1844,6 +1844,7 @@
     coneLengthCm: true
     maxPullCm: true
     grabRadiusCm: true
+    allowAirStrings: true
     attachRadiusCm: true
     minAttachCm: true
     stringGrabRadiusCm: true
@@ -1858,7 +1859,6 @@
   ScriptInputs:
     "":
       cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
-      cursorPrefab: !<reference.ObjectPrefab> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
       synth: !<MappingBased.AssignableType_1> b3de0aa9-6500-4b60-8414-f5bf0873e906
       materialIndex: !<float> 0.000000
       detector: !<MappingBased.AssignableType_2> 3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0
@@ -1868,6 +1868,7 @@
       coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
       grabRadiusCm: !<float> 6.000000
+      allowAirStrings: true
       attachRadiusCm: !<float> 6.000000
       minAttachCm: !<float> 8.000000
       stringGrabRadiusCm: !<float> 3.000000

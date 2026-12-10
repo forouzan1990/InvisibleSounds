@@ -3,6 +3,7 @@ import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/Track
 import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
 import { MaterialDetector, SurfaceAppearance } from "./MaterialDetector";
+import { TaffyCursor } from "./TaffyCursor";
 import type { StrandEnd } from "./TaffyGeometry";
 import { StrandTuning, TaffyStrand } from "./TaffyStrand";
 
@@ -10,7 +11,7 @@ type SurfacePoint = { position: vec3; normal: vec3; at: number };
 
 type HandState = {
   hand: TrackedHand | null;
-  cursor: SceneObject | null;
+  cursor: TaffyCursor;
   holding: TaffyStrand | null;
   bending: TaffyStrand | null;
   wasPinching: boolean;
@@ -30,6 +31,11 @@ const HIT_FRESH_SEC = 0.3;
 // Brief pinch flickers and tracking drops at full stretch shouldn't let go of the string.
 const PINCH_RELEASE_GRACE_SEC = 0.15;
 const TRACKING_GRACE_SEC = 0.6;
+// Fingers this close count as "about to pinch", which is when the in-air indicator appears.
+const PINCH_READY_CM = 4;
+// Air strings sample the object just past the fingertips, so the fingers aren't what gets sampled.
+const AIR_SAMPLE_AHEAD_CM = 3;
+const HINT_DISTANCE_CM = 55;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
@@ -46,10 +52,6 @@ const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
 @component
 export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @input cameraObject!: SceneObject;
-  @input
-  @allowUndefined
-  @hint("Optional marker shown where a pinch would grab the surface")
-  cursorPrefab: ObjectPrefab;
   @input
   @allowUndefined
   @hint("Optional synth; plays notes when strings are plucked or released")
@@ -72,6 +74,9 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @input @hint("Length of the thick flare before it becomes string") coneLengthCm: number = 5;
   @input @hint("Pull length that counts as fully stretched") maxPullCm: number = 45;
   @input @hint("Pinch must start within this distance of the surface") grabRadiusCm: number = 6;
+  @input
+  @hint("Pinching where no surface is found (glass, small objects) starts the string at the fingers")
+  allowAirStrings: boolean = true;
   @input @hint("Letting go this close to another surface connects the string to it") attachRadiusCm: number = 6;
   @input @hint("Shortest string that can be connected") minAttachCm: number = 8;
   @input @hint("A pinch this close to a string plucks it") stringGrabRadiusCm: number = 3;
@@ -92,6 +97,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private readonly hands: HandState[] = [];
   private session: HitTestSession | null = null;
   private editor = false;
+  private hint: TaffyCursor | null = null;
 
   private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
@@ -126,18 +132,13 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     } else {
       this.bindHands();
     }
+    this.hint = new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
   }
 
   private newHandState(hand: TrackedHand | null): HandState {
-    let cursor: SceneObject | null = null;
-    if (this.cursorPrefab) {
-      cursor = this.cursorPrefab.instantiate(this.getSceneObject());
-      cursor.name = "Taffy Grab Cursor";
-      cursor.enabled = false;
-    }
     return {
-      hand, cursor, holding: null, bending: null, wasPinching: false, lastPinchAt: -Infinity,
+      hand, cursor: new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject), holding: null, bending: null, wasPinching: false, lastPinchAt: -Infinity,
       lostAt: null, hit: null, nextHitAt: 0, hitSerial: 0, lastIndex: null,
       indexVelocity: vec3.zero(), touching: []
     };
@@ -156,11 +157,21 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
     this.createEvent("HoverEvent").bind(e => {
       if (state.holding || state.bending) return;
+      const ray = this.screenRay(e.getHoverPosition());
+      const picked = ray && this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
+      if (picked) {
+        this.showString(state, picked.point);
+        return;
+      }
       const point = this.planePoint(e.getHoverPosition());
-      this.showCursor(state, point);
-      if (point) this.prefetch(point, this.planeNormal);
+      if (point) {
+        this.showSurface(state, point, this.planeNormal);
+        this.prefetch(point, this.planeNormal);
+      } else {
+        state.cursor.hide();
+      }
     });
-    this.createEvent("HoverEndEvent").bind(() => this.showCursor(state, null));
+    this.createEvent("HoverEndEvent").bind(() => state.cursor.hide());
     this.createEvent("TouchStartEvent").bind(e => {
       if (this.mouseTouchId !== null) return;
       this.mouseTouchId = e.getTouchId();
@@ -191,7 +202,13 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private mouseMove(state: HandState, screen: vec2): void {
     if (state.holding) {
       const point = this.planePoint(screen);
-      if (point) state.holding.holdAt(this.mouseToTip(state.holding, point));
+      if (!point) return;
+      state.holding.holdAt(this.mouseToTip(state.holding, point));
+      if (point.distance(state.holding.start.position) >= this.minAttachCm) {
+        state.cursor.show(point, this.planeNormal, "connect", "Release to connect");
+      } else {
+        state.cursor.hide();
+      }
     } else if (state.bending) {
       const ray = this.screenRay(screen);
       if (!ray) return;
@@ -272,7 +289,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       if (state.lostAt === null) state.lostAt = now;
       if (now - state.lostAt > TRACKING_GRACE_SEC) this.dropEverything(state);
       state.lastIndex = null;
-      this.showCursor(state, null);
+      state.cursor.hide();
       return;
     }
     state.lostAt = null;
@@ -296,8 +313,12 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       const strand = state.holding;
       const canConnect = hit !== null && hit.position.distance(pinchPoint) <= this.attachRadiusCm
         && hit.position.distance(strand.start.position) >= this.minAttachCm;
-      this.showCursor(state, canConnect ? hit.position : null);
-      if (canConnect) this.prefetch(hit.position, hit.normal);
+      if (canConnect) {
+        state.cursor.show(hit.position, hit.normal, "connect", "Release to connect");
+        this.prefetch(hit.position, hit.normal);
+      } else {
+        state.cursor.hide();
+      }
       if (pinching) strand.holdAt(pinchPoint);
       else if (canConnect) this.connect(state, hit);
       else this.letGo(state);
@@ -305,7 +326,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     }
 
     if (state.bending) {
-      this.showCursor(state, null);
+      state.cursor.hide();
       if (pinching) {
         const amplitude = state.bending.bendTo(pinchPoint);
         if (amplitude > 0) this.finishBend(state, amplitude);
@@ -317,11 +338,52 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
     if (!pinching) this.pokeStrings(state, index);
     const picked = this.pickStrand(s => s.nearest(pinchPoint), this.stringGrabRadiusCm);
-    this.showCursor(state, nearSurface && !picked ? hit.position : null);
-    if (nearSurface) this.prefetch(hit.position, hit.normal);
+    const fingersClose = index.distance(hand.thumbTip.position) < PINCH_READY_CM;
+    const ahead = this.airSamplePoint(hand, pinchPoint);
+    if (picked) {
+      this.showString(state, picked.point);
+    } else if (nearSurface) {
+      this.showSurface(state, hit.position, hit.normal);
+      this.prefetch(hit.position, hit.normal);
+    } else if (this.allowAirStrings && (fingersClose || pinching)) {
+      const label = this.materialLabel(ahead, "Pinch to pull from here");
+      state.cursor.show(pinchPoint, this.towardCamera(pinchPoint), "air", label);
+      this.prefetch(ahead, this.towardCamera(ahead));
+    } else {
+      state.cursor.hide();
+    }
+
     if (!pinchStarted) return;
     if (picked) this.takeString(state, picked.strand, picked.p, pinchPoint);
     else if (nearSurface) this.startStrand(state, hit.position, hit.normal);
+    else if (this.allowAirStrings) this.startStrand(state, pinchPoint, this.towardCamera(pinchPoint), ahead);
+  }
+
+  // A point just beyond the fingertips, on the object being pinched rather than on the fingers.
+  private airSamplePoint(hand: TrackedHand, pinchPoint: vec3): vec3 {
+    const finger = hand.indexTip.position.sub(hand.indexMidJoint.position);
+    if (finger.lengthSquared < 1e-4) return pinchPoint;
+    return pinchPoint.add(finger.normalize().uniformScale(AIR_SAMPLE_AHEAD_CM));
+  }
+
+  private towardCamera(point: vec3): vec3 {
+    const direction = this.cameraPosition().sub(point);
+    return direction.lengthSquared > 1e-6 ? direction.normalize() : vec3.back();
+  }
+
+  private showSurface(state: HandState, position: vec3, normal: vec3): void {
+    state.cursor.show(position, normal, "surface", this.materialLabel(position, "Pinch to pull"));
+  }
+
+  private showString(state: HandState, point: vec3): void {
+    state.cursor.show(point, this.towardCamera(point), "string", "Pinch or poke to play");
+  }
+
+  private materialLabel(position: vec3, action: string): string {
+    if (!this.detector) return action;
+    const material = this.detector.materialNear(position);
+    if (material) return `${action}\n${material.toLowerCase()}`;
+    return this.detector.isClassifying ? `${action}\nreading material…` : action;
   }
 
   // A fingertip passing through a string plucks it once, harder the faster it moves.
@@ -406,17 +468,23 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     state.bending = strand;
   }
 
-  private startStrand(state: HandState, position: vec3, normal: vec3): void {
-    const appearance = this.appearance(position, normal);
+  // `airSample` is set when no surface was found: the string starts at the fingers and takes its
+  // look from the object just past them, colour only (a patch there would show the fingers).
+  private startStrand(state: HandState, position: vec3, normal: vec3, airSample?: vec3): void {
+    const samplePoint = airSample ?? position;
+    let appearance = this.appearance(samplePoint, normal);
+    if (airSample) appearance = { texture: null, patch: null, color: appearance.color };
     const start: StrandEnd = { position, normal: normal.normalize(), patch: appearance.patch };
     const strand = new TaffyStrand(this.getSceneObject(), this.baseMaterial, this, start, appearance.texture);
-    this.applyMaterial(strand, position, appearance);
+    this.applyMaterial(strand, samplePoint, appearance);
     this.strands.push(strand);
     const c = appearance.color;
-    print(`[TaffyPull] New string: surface colour ${c ? `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)}` : "none"}, `
-      + `texture ${appearance.patch ? "yes" : "no"}`);
+    print(`[TaffyPull] New string from ${airSample ? "the air at the fingers" : "a surface"}: colour `
+      + `${c ? `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)}` : "none"}, texture ${appearance.patch ? "yes" : "no"}`);
     state.holding = strand;
-    this.showCursor(state, null);
+    state.cursor.hide();
+    this.hint?.hide();
+    this.hint = null;
 
     const playable = this.strands.filter(s => s.phase !== "retract");
     if (playable.length > this.maxStrings) {
@@ -432,12 +500,13 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     strand.attach({ position: hit.position, normal: hit.normal, patch: appearance.patch }, appearance.texture);
     strand.pluck(0.5, 0.8 * strand.feel.amplitude, strand.sideToward(vec3.up()));
     this.playPluck(strand, 0.5, 0.45);
-    this.showCursor(state, null);
+    state.cursor.hide();
   }
 
   private letGo(state: HandState): void {
     const strand = state.holding!;
     state.holding = null;
+    state.cursor.hide();
     const length = strand.length;
     strand.retract(this.cameraPosition());
     // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
@@ -517,6 +586,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
   private update(dt: number): void {
     if (!this.editor) for (const state of this.hands) this.updateHand(state, dt);
+    this.updateHint();
     if (dt <= 0) return;
     for (let i = this.strands.length - 1; i >= 0; i--) {
       const strand = this.strands[i];
@@ -535,9 +605,16 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     return this.cameraObject.getTransform().getWorldPosition();
   }
 
-  private showCursor(state: HandState, position: vec3 | null): void {
-    if (!state.cursor) return;
-    state.cursor.enabled = position !== null;
-    if (position) state.cursor.getTransform().setWorldPosition(position);
+  // Floats in front of the viewer until the first string is pulled.
+  private updateHint(): void {
+    if (!this.hint) return;
+    const cam = this.cameraObject.getTransform();
+    const position = cam.getWorldPosition()
+      .add(cam.back.uniformScale(HINT_DISTANCE_CM))
+      .add(vec3.down().uniformScale(6));
+    const text = this.editor
+      ? "Drag on the table to pull a string\nA long drag connects it; click a string to pluck"
+      : "Pinch any surface or object to pull a string\nLet go on another surface to connect it";
+    this.hint.showLabel(position, text);
   }
 }

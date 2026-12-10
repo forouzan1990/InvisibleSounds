@@ -29,13 +29,13 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    allowAirStrings: false
     attachRadiusCm: false
     baseRadiusCm: false
     cameraObject: false
     color: false
     colorByMaterial: false
     coneLengthCm: false
-    cursorPrefab: false
     detector: false
     grabRadiusCm: false
     lag: false
@@ -63,7 +63,6 @@
     []
   DefaultScriptInputs:
     - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      cursorPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
       synth: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       materialIndex: !<float> 0.000000
       detector: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
@@ -73,6 +72,7 @@
       coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
       grabRadiusCm: !<float> 6.000000
+      allowAirStrings: true
       attachRadiusCm: !<float> 6.000000
       minAttachCm: !<float> 8.000000
       stringGrabRadiusCm: !<float> 3.000000
@@ -91,7 +91,6 @@
       {}
   InputLines:
     - // @input SceneObject cameraObject
-    - '// @input Asset.ObjectPrefab cursorPrefab {"hint":"Optional marker shown where a pinch would grab the surface"}'
     - '// @input AssignableType_1 synth {"hint":"Optional synth; plays notes when strings are plucked or released"}'
     - '// @input float materialIndex {"hint":"Sound material used when nothing has been detected", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
     - '// @input AssignableType_2 detector {"hint":"Optional; samples the real surface look and material from the camera"}'
@@ -101,6 +100,7 @@
     - '// @input float coneLengthCm = 5 {"hint":"Length of the thick flare before it becomes string"}'
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
     - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'
+    - '// @input bool allowAirStrings = true {"hint":"Pinching where no surface is found (glass, small objects) starts the string at the fingers"}'
     - '// @input float attachRadiusCm = 6 {"hint":"Letting go this close to another surface connects the string to it"}'
     - '// @input float minAttachCm = 8 {"hint":"Shortest string that can be connected"}'
     - '// @input float stringGrabRadiusCm = 3 {"hint":"A pinch this close to a string plucks it"}'
