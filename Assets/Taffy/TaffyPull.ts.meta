@@ -34,13 +34,17 @@
     color: false
     cursorPrefab: false
     grabRadiusCm: false
+    lag: false
+    materialIndex: false
     maxPullCm: false
     rings: false
     segments: false
     snapPullCm: false
     springDamping: false
     springStiffness: false
+    synth: false
     tipRadiusCm: false
+    twangHz: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -52,6 +56,8 @@
   DefaultScriptInputs:
     - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       cursorPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      synth: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      materialIndex: !<float> 0.000000
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
       maxPullCm: !<float> 45.000000
@@ -59,6 +65,8 @@
       grabRadiusCm: !<float> 6.000000
       springStiffness: !<float> 260.000000
       springDamping: !<float> 7.000000
+      lag: 0.550000
+      twangHz: !<float> 9.000000
       rings: !<float> 18.000000
       segments: !<float> 20.000000
       color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 0.850000}
@@ -68,13 +76,17 @@
   InputLines:
     - // @input SceneObject cameraObject
     - '// @input Asset.ObjectPrefab cursorPrefab {"hint":"Optional marker shown where a pinch would grab the surface"}'
+    - '// @input AssignableType_1 synth {"hint":"Optional synth; plays a note when the taffy is released"}'
+    - '// @input float materialIndex {"hint":"Sound material until automatic detection is wired in", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
     - // @input float baseRadiusCm = 3.5
-    - // @input float tipRadiusCm = 0.25
+    - // @input float tipRadiusCm = 0.2
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
     - '// @input float snapPullCm = 70 {"hint":"Beyond this the taffy snaps and springs back"}'
     - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'
-    - // @input float springStiffness = 260
-    - // @input float springDamping = 7
-    - // @input float rings = 18
+    - // @input float springStiffness = 140
+    - // @input float springDamping = 9
+    - '// @input float lag = 0.55 {"hint":"How loosely the strand trails the hand (0 = rigid)"}'
+    - '// @input float twangHz = 9 {"hint":"Visible twang frequency on release, in Hz"}'
+    - // @input float rings = 22
     - // @input float segments = 20
-    - '// @input vec4 color = {0,0.94,1,0.85} {"widget":"color"}'
+    - '// @input vec4 color = {0,0.94,1,1} {"widget":"color"}'

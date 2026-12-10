@@ -1392,6 +1392,23 @@
     - !<own> 3b4f5057-b516-4d3b-9c8d-14c81af2f505
   Components:
     []
+- !<AudioComponent/7c516d44-ea3f-416e-8c2a-009d804b033f>
+  PrefabRemaps:
+    []
+  Name: Audio
+  Enabled: true
+  AudioTrack: !<reference> 00000000-0000-0000-0000-000000000000
+  EnableAutoplayLoop: false
+  Volume: 1.000000
+  EnableMixToSnap: false
+  RecordVolume: 1.000000
+  EnableSpatialAudio: false
+  EnableDistanceEffect: false
+  CurveType: Logarithm
+  MinDistance: 0.000000
+  MaxDistance: 100.000000
+  EnableDirectivityEffect: false
+  EnablePositionEffect: false
 - !<SceneObject/7e2075c6-0882-4275-8365-16a03da73298>
   PrefabRemaps:
     []
@@ -1677,6 +1694,22 @@
     - !<own> a4de4ce7-f468-4966-8a06-e29eea60c023
   Components:
     []
+- !<SceneObject/98b6caf3-4fe5-43ab-ad95-91e2e1cca3ef>
+  PrefabRemaps:
+    []
+  Name: TaffyAudio
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 7c516d44-ea3f-416e-8c2a-009d804b033f
+    - !<own> b3de0aa9-6500-4b60-8414-f5bf0873e906
 - !<SceneObject/9c3a7929-faa9-4369-a85c-c75a6ab4eee7>
   PrefabRemaps:
     []
@@ -1745,31 +1778,33 @@
   Enabled: true
   ScriptAsset: !<reference> 630b8cc3-7cbf-48f9-bc0c-0dbce0fb2a29
   ScriptInputsDefault:
-    tipRadiusCm: true
+    materialIndex: true
     maxPullCm: true
     snapPullCm: true
     grabRadiusCm: true
-    springStiffness: true
-    springDamping: true
-    rings: true
+    lag: true
+    twangHz: true
     segments: true
-    color: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
       cursorPrefab: !<reference.ObjectPrefab> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
+      synth: !<MappingBased.AssignableType_1> b3de0aa9-6500-4b60-8414-f5bf0873e906
+      materialIndex: !<float> 0.000000
       baseRadiusCm: 3.500000
-      tipRadiusCm: 0.250000
+      tipRadiusCm: 0.200000
       maxPullCm: !<float> 45.000000
       snapPullCm: !<float> 70.000000
       grabRadiusCm: !<float> 6.000000
-      springStiffness: !<float> 260.000000
-      springDamping: !<float> 7.000000
-      rings: !<float> 18.000000
+      springStiffness: !<float> 140.000000
+      springDamping: !<float> 9.000000
+      lag: 0.550000
+      twangHz: !<float> 9.000000
+      rings: !<float> 22.000000
       segments: !<float> 20.000000
-      color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 0.850000}
+      color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 1.000000}
   ScriptTypes:
     "":
       {}
@@ -1968,6 +2003,31 @@
     - !<own> 3de2c7ea-1525-465a-9056-68565a4014a7
   Components:
     []
+- !<ScriptComponent/b3de0aa9-6500-4b60-8414-f5bf0873e906>
+  PrefabRemaps:
+    []
+  Name: ModalSynthEngine
+  Enabled: true
+  ScriptAsset: !<reference> 1db826f2-14df-461c-9527-23828f297734
+  ScriptInputsDefault:
+    sampleRate: true
+    rootFrequency: true
+    harmonicSnapAlpha: true
+    bpm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      audioOutputAsset: !<reference.AudioTrackAsset> 12ddfb08-9553-47e4-8551-3a5f89e16066
+      audioComponent: !<reference.AudioComponent> 7c516d44-ea3f-416e-8c2a-009d804b033f
+      sampleRate: !<float> 24000.000000
+      rootFrequency: !<float> 110.000000
+      harmonicSnapAlpha: 0.850000
+      bpm: !<float> 96.000000
+      enableAmbientBed: false
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/b463be13-dddb-4b36-a3dd-c344bd3d8ef5>
   PrefabRemaps:
     []
@@ -2254,7 +2314,7 @@
     Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
     HasSegmentScaleCompensation: false
   Children:
-    []
+    - !<own> 98b6caf3-4fe5-43ab-ad95-91e2e1cca3ef
   Components:
     - !<own> d429ea89-0f26-4249-a885-2235d83f2492
     - !<own> 9fd7f172-545f-4ca2-b67d-b0a22665eae2
@@ -2407,7 +2467,7 @@
   ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
   ShadowDensity: 1.000000
   Materials:
-    - !<reference> 6706030d-d884-4734-a903-43c81fd08032
+    - !<reference> a323d3ca-4ed4-42c2-89aa-e163360af807
   Mesh: !<reference> 00000000-0000-0000-0000-000000000000
   Skin: !<reference> 00000000-0000-0000-0000-000000000000
   BlendShapesEnabled: true

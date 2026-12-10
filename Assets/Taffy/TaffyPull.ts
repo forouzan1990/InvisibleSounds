@@ -1,6 +1,8 @@
 import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/HandInputData";
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
-import { TaffyGeometry } from "./TaffyGeometry";
+import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
+import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
+import { TaffyGeometry, TaffyShape } from "./TaffyGeometry";
 
 type SurfacePoint = { position: vec3; normal: vec3; at: number };
 type Phase = "idle" | "held" | "release";
@@ -10,6 +12,7 @@ const HIT_INTERVAL_SEC = 0.08;
 const HIT_FRESH_SEC = 0.3;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
+const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
 
 @component
 export class TaffyPull extends BaseScriptComponent {
@@ -18,17 +21,30 @@ export class TaffyPull extends BaseScriptComponent {
   @allowUndefined
   @hint("Optional marker shown where a pinch would grab the surface")
   cursorPrefab: ObjectPrefab;
+  @input
+  @allowUndefined
+  @hint("Optional synth; plays a note when the taffy is released")
+  synth: ModalSynthEngine;
+  @input
+  @widget(new ComboBoxWidget([
+    new ComboBoxItem("Wood", 0), new ComboBoxItem("Glass", 1), new ComboBoxItem("Metal", 2),
+    new ComboBoxItem("Fabric", 3), new ComboBoxItem("Plastic", 4)
+  ]))
+  @hint("Sound material until automatic detection is wired in")
+  materialIndex: number = 0;
 
   @input baseRadiusCm: number = 3.5;
-  @input tipRadiusCm: number = 0.25;
+  @input tipRadiusCm: number = 0.2;
   @input @hint("Pull length that counts as fully stretched") maxPullCm: number = 45;
   @input @hint("Beyond this the taffy snaps and springs back") snapPullCm: number = 70;
   @input @hint("Pinch must start within this distance of the surface") grabRadiusCm: number = 6;
-  @input springStiffness: number = 260;
-  @input springDamping: number = 7;
-  @input rings: number = 18;
+  @input springStiffness: number = 140;
+  @input springDamping: number = 9;
+  @input @hint("How loosely the strand trails the hand (0 = rigid)") lag: number = 0.55;
+  @input @hint("Visible twang frequency on release, in Hz") twangHz: number = 9;
+  @input rings: number = 22;
   @input segments: number = 20;
-  @input @widget(new ColorWidget()) color: vec4 = new vec4(0.0, 0.94, 1.0, 0.85);
+  @input @widget(new ColorWidget()) color: vec4 = new vec4(0.0, 0.94, 1.0, 1.0);
 
   private geometry!: TaffyGeometry;
   private visual!: RenderMeshVisual;
@@ -39,7 +55,19 @@ export class TaffyPull extends BaseScriptComponent {
   private anchor = vec3.zero();
   private normal = vec3.up();
   private tip = vec3.zero();
+  private tipTarget = vec3.zero();
   private tipVelocity = vec3.zero();
+
+  private targets: vec3[] = [];
+  private previousTargets: vec3[] = [];
+  private offsets: vec3[] = [];
+  private offsetVelocities: vec3[] = [];
+  private centres: vec3[] = [];
+
+  private releasedAt = 0;
+  private twangAmplitude = 0;
+  private twangSide = vec3.right();
+  private energy = 0;
 
   private hand: TrackedHand | null = null;
   private wasPinching = false;
@@ -60,9 +88,15 @@ export class TaffyPull extends BaseScriptComponent {
     transform.setWorldScale(vec3.one());
 
     this.geometry = new TaffyGeometry(Math.max(4, this.rings), Math.max(6, this.segments));
+    for (let i = 0; i < this.geometry.rings; i++) {
+      this.targets.push(vec3.zero());
+      this.previousTargets.push(vec3.zero());
+      this.offsets.push(vec3.zero());
+      this.offsetVelocities.push(vec3.zero());
+      this.centres.push(vec3.zero());
+    }
     this.visual = this.getSceneObject().getComponent("Component.RenderMeshVisual");
     this.visual.mesh = this.geometry.mesh;
-    this.visual.mainPassOverrides.baseColor = this.color;
     this.visual.enabled = false;
 
     if (this.cursorPrefab) {
@@ -76,6 +110,10 @@ export class TaffyPull extends BaseScriptComponent {
     this.createEvent("UpdateEvent").bind(() => this.update(getDeltaTime()));
   }
 
+  get material(): MaterialPreset {
+    return MATERIALS[Math.max(0, Math.min(MATERIALS.length - 1, this.materialIndex))];
+  }
+
   private start(): void {
     this.camera = this.cameraObject.getComponent("Component.Camera");
     if (this.editor) {
@@ -86,13 +124,11 @@ export class TaffyPull extends BaseScriptComponent {
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "hand pinch + World Query"})`);
   }
 
-  // ---------- Desktop Preview: mouse drag on a camera-facing plane ----------
+  // ---------- Desktop Preview: mouse drag on a test tabletop ----------
 
   private bindMouse(): void {
-    // A horizontal "tabletop" in front of and below the viewer, so pulls are seen from the side
-    // the way real surfaces are on Specs. The camera looks along `back`.
     // The screen centre lands on the table PREVIEW_PLANE_DISTANCE_CM away; if the camera is
-    // nearly level the table is dropped so it isn't seen edge-on.
+    // nearly level the table is dropped so it isn't seen edge-on. The camera looks along `back`.
     const cam = this.cameraObject.getTransform();
     this.planeNormal = vec3.up();
     const centre = cam.getWorldPosition().add(cam.back.uniformScale(PREVIEW_PLANE_DISTANCE_CM));
@@ -101,8 +137,7 @@ export class TaffyPull extends BaseScriptComponent {
 
     this.createEvent("HoverEvent").bind(e => {
       if (this.phase === "held") return;
-      const point = this.planePoint(e.getHoverPosition());
-      this.showCursor(point);
+      this.showCursor(this.planePoint(e.getHoverPosition()));
     });
     this.createEvent("HoverEndEvent").bind(() => this.showCursor(null));
     this.createEvent("TouchStartEvent").bind(e => {
@@ -207,41 +242,80 @@ export class TaffyPull extends BaseScriptComponent {
     return hit && getTime() - hit.at <= HIT_FRESH_SEC ? hit : null;
   }
 
-  // ---------- Shared pull / release behaviour ----------
+  // ---------- Pull, release and secondary motion ----------
 
   private grab(position: vec3, normal: vec3): void {
     this.anchor = position;
     this.normal = normal.normalize();
     this.tip = position.add(this.normal.uniformScale(0.5));
+    this.tipTarget = this.tip;
     this.tipVelocity = vec3.zero();
+    this.twangAmplitude = 0;
+    for (let i = 0; i < this.offsets.length; i++) {
+      this.offsets[i] = vec3.zero();
+      this.offsetVelocities[i] = vec3.zero();
+    }
+    this.geometry.centreline(this.shape(), this.targets);
+    for (let i = 0; i < this.targets.length; i++) this.previousTargets[i] = this.targets[i];
     this.phase = "held";
-    const distance = position.distance(this.cameraObject.getTransform().getWorldPosition());
-    print(`[TaffyPull] Grab at ${position} (${distance.toFixed(0)} cm from camera)`);
     this.showCursor(null);
     this.visual.enabled = true;
-    this.redraw();
   }
 
   private hold(target: vec3): void {
-    const dt = getDeltaTime();
-    if (dt > 0) this.tipVelocity = target.sub(this.tip).uniformScale(1 / dt);
-    this.tip = target;
-    if (this.tip.distance(this.anchor) > this.snapPullCm) {
-      this.release();
-      return;
-    }
-    this.redraw();
+    this.tipTarget = target;
+    if (target.distance(this.anchor) > this.snapPullCm) this.release();
   }
 
   private release(): void {
+    if (this.phase !== "held") return;
+    const length = this.tip.distance(this.anchor);
+    const stretch = Math.min(1, length / this.maxPullCm);
     this.phase = "release";
+    this.releasedAt = getTime();
+    this.twangAmplitude = Math.min(3.5, 0.6 + length * 0.07);
+    this.energy = 1.6;
+
+    const axis = this.tip.sub(this.anchor);
+    const toCamera = this.cameraObject.getTransform().getWorldPosition().sub(this.anchor);
+    const side = axis.cross(toCamera);
+    this.twangSide = side.lengthSquared > 1e-6 ? side.normalize() : this.normal.cross(vec3.right()).normalize();
+
+    if (this.synth) {
+      // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
+      const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
+      const velocity = Math.min(1, 0.35 + 0.65 * stretch);
+      this.synth.triggerNote(frequency, velocity, this.material, false, false);
+    }
   }
 
   private update(dt: number): void {
     if (!this.editor) this.updateHand();
-    if (this.phase !== "release" || dt <= 0) return;
-
+    if (this.phase === "idle" || dt <= 0) return;
     const step = Math.min(dt, 1 / 30);
+
+    if (this.phase === "held") {
+      this.tipVelocity = this.tipTarget.sub(this.tip).uniformScale(1 / step);
+      this.tip = this.tipTarget;
+      this.energy = 0.8 + 0.5 * Math.min(1, this.tip.distance(this.anchor) / this.maxPullCm);
+    } else {
+      this.springTipHome(step);
+      this.energy = Math.max(0.5, this.energy - step * 1.5);
+      if (this.tip.distance(this.anchor) < 0.3 && this.tipVelocity.length < 3) {
+        this.phase = "idle";
+        this.visual.enabled = false;
+        return;
+      }
+    }
+
+    const shape = this.shape();
+    this.geometry.centreline(shape, this.targets);
+    this.updateCentres(step);
+    this.geometry.update(shape, this.centres);
+    this.visual.mainPassOverrides.baseColor = new vec4(this.color.x, this.color.y, this.color.z, this.energy);
+  }
+
+  private springTipHome(step: number): void {
     const offset = this.tip.sub(this.anchor);
     const accel = offset.uniformScale(-this.springStiffness).sub(this.tipVelocity.uniformScale(this.springDamping));
     this.tipVelocity = this.tipVelocity.add(accel.uniformScale(step));
@@ -254,28 +328,50 @@ export class TaffyPull extends BaseScriptComponent {
       const into = this.tipVelocity.dot(this.normal);
       if (into < 0) this.tipVelocity = this.tipVelocity.sub(this.normal.uniformScale(into * 1.5));
     }
-
-    if (this.tip.distance(this.anchor) < 0.3 && this.tipVelocity.length < 3) {
-      this.phase = "idle";
-      this.visual.enabled = false;
-      return;
-    }
-    this.redraw();
   }
 
-  private redraw(): void {
+  // Each ring trails its rest position on a damped spring, pinned at the surface (and at the
+  // hand while held), plus a decaying standing-wave twang after release.
+  private updateCentres(step: number): void {
+    const held = this.phase === "held";
+    const sinceRelease = getTime() - this.releasedAt;
+    const twang = held ? 0 : this.twangAmplitude * Math.exp(-sinceRelease * 3.2)
+      * Math.sin(sinceRelease * this.twangHz * Math.PI * 2);
+    const stiffness = 90;
+    const damping = 11;
+
+    for (let i = 0; i < this.targets.length; i++) {
+      const t = this.geometry.ringT[i];
+      const pin = held ? Math.sin(Math.PI * t) : Math.pow(t, 0.8);
+      const moved = this.targets[i].sub(this.previousTargets[i]);
+      this.previousTargets[i] = this.targets[i];
+
+      let offset = this.offsets[i].sub(moved.uniformScale(this.lag));
+      let velocity = this.offsetVelocities[i];
+      const accel = offset.uniformScale(-stiffness).sub(velocity.uniformScale(damping));
+      velocity = velocity.add(accel.uniformScale(step));
+      offset = offset.add(velocity.uniformScale(step));
+      this.offsets[i] = offset;
+      this.offsetVelocities[i] = velocity;
+
+      const wave = this.twangSide.uniformScale(twang * Math.sin(Math.PI * t));
+      this.centres[i] = this.targets[i].add(offset.uniformScale(pin)).add(wave);
+    }
+  }
+
+  private shape(): TaffyShape {
     const length = this.tip.distance(this.anchor);
     const stretch = Math.min(1, length / this.maxPullCm);
-    // Base radius grows in from nothing over the first few cm so the grab doesn't pop.
+    // Base radius grows in over the first few cm so the grab doesn't pop.
     const grow = Math.min(1, length / 4);
-    this.geometry.update({
+    return {
       anchor: this.anchor,
       normal: this.normal,
       tip: this.tip,
-      baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * grow * (1 - 0.35 * stretch)),
+      baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * grow * (1 - 0.3 * stretch)),
       tipRadius: this.tipRadiusCm,
       stretch
-    });
+    };
   }
 
   private showCursor(position: vec3 | null): void {
