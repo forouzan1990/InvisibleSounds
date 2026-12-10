@@ -6,7 +6,7 @@ InvisibleSound is a spatial musical instrument for SPECS. Place anchors on real 
 
 1. Clone this repository and open `InvisibleSound.esproj` in Lens Studio **5.25.2**. The verified build used **5.25.2.26120502** and **InteractionKit 4.0.0**. The scene, asset metadata, and native packages are bundled.
 2. Verify the project targets **SPECS**, then run and focus **Preview 1**. The `DesktopPreviewInput` component enables the mouse and keyboard adapter in the editor. Desktop placement uses a fixed simulated plane.
-3. Keep the five demo anchors for immediate play, or turn off `spawnDefaultDemoAnchors` in the `AcousticEnsembleBootstrap` Inspector for an empty start. During a session, use **Anchors → Workspace → Reset Empty** or **Reset Demo**.
+3. The workspace starts empty. Turn on `spawnDefaultDemoAnchors` in the `AcousticEnsembleBootstrap` Inspector to start with the five demo anchors. During a session, use **Anchors → Workspace → Reset Empty** or **Reset Demo**.
 4. For physical validation, connect SPECS and run the project on the device from Lens Studio.
 
 The project regenerates local caches and scripting references on open. The included asset and scene structure is listed in the [file manifest](docs/FILE-MANIFEST.md).
@@ -15,8 +15,8 @@ The project regenerates local caches and scripting references on open. The inclu
 
 | Action | Control |
 |---|---|
-| Place an anchor | Click **Anchors** or press **N**. Press **1–5** for Wood, Glass, Metal, Fabric, or Plastic, respectively. Click the plane to place. |
-| Move or remove a placed anchor | In **Anchors**, press **M**, click the anchor, then click its new location. Press **Backspace**, then click an anchor to remove it. **Tool** and **Material** also cycle through their choices. |
+| Place an anchor | Click **Anchors** or press **N**. Press **1–5** for Wood, Glass, Metal, Fabric, or Plastic, respectively. Press **B** to switch Surface/Free. Both modes use the Preview plane. Click to commit the ghost ring. |
+| Move or remove a placed anchor | In **Anchors**, press **M**, click the anchor, then click its new location. Press **Backspace**, then click an anchor to remove it. The placement-tool and Material orbs also cycle their choices. |
 | Return to playing | Click **Done** or press **N**. |
 | Strike, connect, and strum | Click an anchor to strike it. Left-drag from one anchor to another and release to connect. Left-drag across strings to strum. |
 | Stretch a string | In playing mode, press **M**, then drag an anchor. Excessive stretch snaps the bridge. |
@@ -31,7 +31,7 @@ Face your non-dominant palm toward you to show the menu. Tap its orbs with your 
 
 | Action | Gesture |
 |---|---|
-| Place, move, or remove | Tap **Anchors**. **Tool** cycles Place, Move, and Remove. **Material** cycles the five instruments. Lower your palm, aim at a surface or placed anchor, then pinch and release to confirm. Move takes two confirmations, first the anchor and then its destination. Tap **Done** to return to playing. |
+| Place, move, or remove | Tap **Anchors**. The placement-tool orb cycles Place Surface, Place Free, Move Surface, Move Free, and Remove. **Material** cycles the five instruments. Lower your palm, aim, then pinch and release to confirm. Surface aligns the ghost to the hit normal. Free uses the dominant pinch position in world space. Move takes two confirmations, first the anchor and then its destination. Tap **Done** to return to playing. |
 | Strike, connect, and strum | Poke an anchor to strike it. Pinch near an anchor, drag to the amber dock ring at another anchor, and release. Sweep your dominant index finger across one or more strings to strum. |
 | Fret and add vibrato | Pinch the string with your non-dominant hand and pluck with the dominant index finger. Wiggle the fretting pinch across the string to bend the pitch. Open the pinch to release. |
 | Slice or unhook | Hold a spread index-and-middle-finger scissors pose, with ring and pinky curled, and swipe quickly across a string. Double-pinch the selected strand within **300 ms** to unhook it. |
@@ -40,7 +40,7 @@ Face your non-dominant palm toward you to show the menu. Tap its orbs with your 
 
 ## Architecture
 
-- **Placement and input** — `SurfaceAnchorPlacement` uses World Query and the scene's world tracking for session-local placement. `SpatialHandRouter` and `DesktopPreviewInput` route native and editor input to shared actions.
+- **Placement and input** — `SurfaceAnchorPlacement` uses World Query in Surface mode and an interaction position in Free mode. Both create session-local anchors in world space. Any material can repeat within the five-placement cap. `SpatialHandRouter` and `DesktopPreviewInput` route native and editor input to shared actions.
 - **Physics and visuals** — `AcousticEnsembleBootstrap` registers up to five placed anchors alongside the optional demo. `TensionBridgeController` converts scene centimeters to meters for string physics, handles up to eight bridges, and schedules sympathetic replies. `BridgeVisualizer` pools strands, fret markers, pulses, and recoil effects.
 - **Audio and loops** — `ModalSynthEngine` streams 24 kHz mono PCM with six voices. Wood is a kalimba/marimba, Glass a crystal chime, Metal a handpan, Fabric a soft kick, and Plastic electronic percussion. The 16-step sequencer runs at 96 BPM. Direct strikes and plucks are recorded. Playback can launch sympathetic replies. Removing an anchor prunes its bridge and loop references.
 

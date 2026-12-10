@@ -59,6 +59,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
   private worldTracking: DeviceTracking | null = null;
   private placementNeedsOpenHand = true;
   private placementPinch = false;
+  private lastPlacementPinchPoint: vec3 | null = null;
   private workspaceMenu = false;
   private lastWorkspaceMenu = false;
   private loopContactAt = -1;
@@ -233,12 +234,13 @@ export class SpatialHandRouter extends BaseScriptComponent {
   private cancelPlacementPinch(): void {
     this.placementNeedsOpenHand = true;
     this.placementPinch = false;
+    this.lastPlacementPinchPoint = null;
     this.surfacePlacement.clearAim();
   }
   private processPlacementHand(): void {
     const hand = this.dominantHand;
     const tracking = this.worldTracking?.getNativeARTrackingState();
-    if (this.workspaceMenu || this.palmMicroMenu.enabled || !hand?.isTracked() || !hand.indexTip ||
+    if (this.workspaceMenu || this.palmMicroMenu.enabled || !hand?.isTracked() || !hand.indexTip || !hand.thumbTip ||
         this.worldTracking?.getActualDeviceTrackingMode() !== DeviceTrackingMode.World ||
         (tracking !== NativeARTrackingState.Normal && tracking !== NativeARTrackingState.Unsupported)) {
       this.cancelPlacementPinch();
@@ -255,13 +257,19 @@ export class SpatialHandRouter extends BaseScriptComponent {
     }
     const normalized = direction.normalize();
     const rayStart = targeting?.intendsToTarget ? targeting.targetingLocusInWorld : tip;
-    this.surfacePlacement.updateWorldAim(rayStart.add(normalized.uniformScale(targeting?.intendsToTarget ? 8 : 2)), normalized);
     const pinching = hand.isPinching();
+    const midpoint = tip.add(hand.thumbTip.position).uniformScale(0.5);
+    const point = !pinching && this.placementPinch && this.surfacePlacement.mode === "Free"
+      ? this.lastPlacementPinchPoint ?? midpoint : midpoint;
+    this.surfacePlacement.updateWorldAim(
+      rayStart.add(normalized.uniformScale(targeting?.intendsToTarget ? 8 : 2)), normalized, point
+    );
     if (!pinching) {
       if (this.placementPinch) this.surfacePlacement.confirm();
       this.placementNeedsOpenHand = false;
     }
     this.placementPinch = pinching && !this.placementNeedsOpenHand;
+    this.lastPlacementPinchPoint = this.placementPinch ? midpoint : null;
   }
   public cancelDominantInput(): void {
     // Reacquiring a closed hand must not begin a new drag.
@@ -542,7 +550,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
         orb.label.text = orb.action === "loop" ? "Reset\nEmpty"
           : orb.action === "mood" ? "Reset\nDemo" : "Back";
       } else if (this.surfacePlacement.active) {
-        orb.label.text = orb.action === "loop" ? `Tool\n${placementLabel}`
+        orb.label.text = orb.action === "loop" ? placementLabel
           : orb.action === "mood" ? `Material\n${placementMaterial}`
           : orb.action === "anchors" ? "Workspace" : "Done";
       } else {

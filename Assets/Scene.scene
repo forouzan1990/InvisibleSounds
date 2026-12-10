@@ -2584,7 +2584,7 @@
   Enabled: true
   ScriptAsset: !<reference> 9a75d0dd-142a-4367-a95e-5da8074d0a10
   ScriptInputsDefault:
-    spawnDefaultDemoAnchors: true
+    {}
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -2592,7 +2592,7 @@
       synthEngine: !<MappingBased.AssignableType_1> 276d320e-fe34-4f3f-ba09-99a7c585a7e3
       bridgeController: !<MappingBased.AssignableType_2> 4826fa2f-40a2-4ccf-83a3-793aa8cc6b4d
       bridgeVisualizer: !<MappingBased.AssignableType_3> 6dc5001d-05e9-4c24-bb7a-a17ca0d0da59
-      spawnDefaultDemoAnchors: true
+      spawnDefaultDemoAnchors: false
       cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
   ScriptTypes:
     "":
