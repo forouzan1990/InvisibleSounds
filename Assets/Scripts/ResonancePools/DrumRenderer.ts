@@ -1,6 +1,7 @@
 import { MAX_DRUMS } from "./DrumManager";
 import type { Drum } from "./DrumManager";
 import type { SurfacePoint } from "./CircleRecognition";
+import type { SurfacePlane } from "./SurfacePlane";
 
 const SIDES = 64;
 const IMPACT_UNIFORMS = ["impact0", "impact1", "impact2", "impact3", "impact4", "impact5"];
@@ -84,7 +85,7 @@ type DrumVisual = {
   drum: Drum | null;
   nextImpact: number;
 };
-type TrailVisual = { object: SceneObject; visual: RenderMeshVisual; builder: MeshBuilder; width: number };
+type TrailVisual = { object: SceneObject; visual: RenderMeshVisual; builder: MeshBuilder; width: number; height: number };
 
 export class DrumRenderer {
   private readonly slots: DrumVisual[] = [];
@@ -95,25 +96,16 @@ export class DrumRenderer {
   private readonly impact = vec4.zero();
   private readonly inactiveImpact = vec4.zero();
   private showGuides = true;
+  private trailPlane: SurfacePlane | null = null;
 
   constructor(
     private readonly surface: SceneObject,
     private readonly layer: LayerSet,
     private readonly material: Material,
-    private readonly liquidMaterial: Material
+    private readonly liquidMaterial: Material,
+    desktop: boolean
   ) {
-    const plane: number[] = [];
-    for (const [x, z] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) vertex(plane, x, z);
-    const ground = this.visual(surface, "Flat surface", new vec4(0.026, 0.067, 0.093, 1), 0);
-    ground.mesh = finishMesh(plane, [0, 1, 2, 0, 2, 3]);
-    ground.getTransform().setLocalScale(new vec3(130, 1, 130));
-
-    const grid = this.visual(surface, "D1 debug grid", new vec4(0.19, 0.57, 0.65, 0.76), 0.05);
-    grid.mesh = gridMesh();
-    const marker = this.visual(surface, "D1 surface origin", new vec4(1, 0.71, 0.26, 1), 0.08);
-    marker.mesh = ringMesh([1.3, 0.3], 0.15);
-    this.surfaceGuides = [grid.getSceneObject(), marker.getSceneObject()];
-
+    this.surfaceGuides = desktop ? this.makeSurfaceGuides() : [];
     const disc = discMesh();
     for (let i = 0; i < MAX_DRUMS; i++) {
       const object = global.scene.createSceneObject(`Liquid membrane ${i + 1}`);
@@ -130,11 +122,32 @@ export class DrumRenderer {
     this.trails.push(this.makeTrail("Trail halo", new vec4(0.02, 0.64, 0.73, 0.36), 0.54, 0.34));
     this.trails.push(this.makeTrail("Trail core", new vec4(0.57, 1, 0.93, 1), 0.18, 0.39));
   }
+  private makeSurfaceGuides(): SceneObject[] {
+    const surface = this.surface;
+    const plane: number[] = [];
+    for (const [x, z] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) vertex(plane, x, z);
+    const ground = this.visual(surface, "Flat surface", new vec4(0.026, 0.067, 0.093, 1), 0);
+    ground.mesh = finishMesh(plane, [0, 1, 2, 0, 2, 3]);
+    ground.getTransform().setLocalScale(new vec3(130, 1, 130));
+
+    const grid = this.visual(surface, "D1 debug grid", new vec4(0.19, 0.57, 0.65, 0.76), 0.05);
+    grid.mesh = gridMesh();
+    const marker = this.visual(surface, "D1 surface origin", new vec4(1, 0.71, 0.26, 1), 0.08);
+    marker.mesh = ringMesh([1.3, 0.3], 0.15);
+    return [grid.getSceneObject(), marker.getSceneObject()];
+  }
   public showDrum(slot: number, drum: Drum): void {
     const view = this.slots[slot];
     view.drum = drum;
-    view.object.getTransform().setLocalPosition(new vec3(drum.center.x, 0.14, drum.center.z));
-    view.object.getTransform().setLocalScale(new vec3(drum.radius, 1, drum.radius));
+    const transform = view.object.getTransform();
+    if (drum.plane) {
+      transform.setWorldPosition(drum.plane.world({ ...drum.center, y: 0.14 }));
+      transform.setWorldRotation(drum.plane.rotation);
+      transform.setWorldScale(new vec3(drum.radius, 1, drum.radius));
+    } else {
+      transform.setLocalPosition(new vec3(drum.center.x, 0.14, drum.center.z));
+      transform.setLocalScale(new vec3(drum.radius, 1, drum.radius));
+    }
     view.object.enabled = true;
   }
   public update(time: number): void {
@@ -166,8 +179,15 @@ export class DrumRenderer {
     slot.nextImpact = 0;
     for (const uniform of IMPACT_UNIFORMS) slot.pass[uniform] = this.inactiveImpact;
   }
-  public showTrail(points: readonly SurfacePoint[]): void {
+  public showTrail(points: readonly SurfacePoint[], plane: SurfacePlane | null = null): void {
+    const planeChanged = this.trailPlane !== plane;
+    this.trailPlane = plane;
     for (const trail of this.trails) {
+      if (plane && planeChanged) {
+        const transform = trail.object.getTransform();
+        transform.setWorldPosition(plane.world({ x: 0, y: trail.height, z: 0 }));
+        transform.setWorldRotation(plane.rotation);
+      }
       trail.object.enabled = points.length > 1;
       if (!trail.object.enabled) continue;
 
@@ -202,7 +222,7 @@ export class DrumRenderer {
     const visual = this.visual(this.surface, name, color, height);
     const object = visual.getSceneObject();
     object.enabled = false;
-    return { visual, object, builder: meshBuilder(), width };
+    return { visual, object, builder: meshBuilder(), width, height };
   }
   private visual(parent: SceneObject, name: string, color: vec4, height: number): RenderMeshVisual {
     const object = global.scene.createSceneObject(name);

@@ -1,10 +1,18 @@
 import { recognizeCircle } from "./CircleRecognition";
-import type { SurfacePoint } from "./CircleRecognition";
+import type { DrawnCircle, SurfacePoint } from "./CircleRecognition";
 import { DrumManager } from "./DrumManager";
 import type { Drum, DrumHit } from "./DrumManager";
 import { DrumRenderer } from "./DrumRenderer";
 import { DrumAudio } from "./DrumAudio";
 import { DrumHarmony, tomNote } from "./DrumHarmony";
+import { SpatialDrumHands } from "./SpatialDrumHands";
+import type { PoolHand } from "./SpatialDrumHands";
+import type { SurfacePlane } from "./SurfacePlane";
+import { TomSampleBank } from "./TomSampleBank";
+import { WorldSurfaceQuery } from "../WorldSurfaceQuery";
+import { SpatialHandRouter } from "../SpatialHandRouter";
+import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/HandInputData";
+import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
 
 const SAMPLE_SPACING_CM = 0.45;
 const MAX_STROKE_POINTS = 512;
@@ -18,6 +26,10 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   @input liquidMaterial!: Material;
   @input drumSamples!: AudioTrackAsset;
   @input drumOutput!: AudioTrackAsset;
+  @input handRouter!: SpatialHandRouter;
+  @input
+  @hint("Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera.")
+  desktopTopDown: boolean = true;
 
   private readonly drums = new DrumManager();
   private readonly harmony = new DrumHarmony();
@@ -25,6 +37,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private camera!: Camera;
   private view!: DrumRenderer;
   private audio: DrumAudio | null = null;
+  private spatial: SpatialDrumHands | null = null;
   private activePointer: number | null = null;
   private pressedDrum: Drum | null = null;
   private pressPoint: SurfacePoint | null = null;
@@ -34,7 +47,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private originalInstrumentEnabled: boolean | null = null;
 
   onAwake(): void {
-    if (!global.deviceInfoSystem.isEditor()) return;
+    if (!global.deviceInfoSystem.isEditor() && !global.deviceInfoSystem.isSpectacles()) return;
     this.createEvent("OnStartEvent").bind(() => this.start());
     this.createEvent("OnDisableEvent").bind(() => this.restoreInstrument());
     this.createEvent("OnDestroyEvent").bind(() => this.restoreInstrument());
@@ -47,6 +60,11 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     }
 
     const surface = this.getSceneObject();
+    const desktop = global.deviceInfoSystem.isEditor() && this.desktopTopDown;
+    if (!desktop) {
+      this.startSpatial(source);
+      return;
+    }
     const layer = LayerSet.makeUnique();
     const cameraObject = global.scene.createSceneObject("Resonance Pools Top View");
     cameraObject.setParent(surface);
@@ -67,7 +85,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     target.clearColor = new vec4(0.026, 0.067, 0.093, 1);
     this.camera.enableClearDepth = true;
 
-    this.view = new DrumRenderer(surface, layer, this.material, this.liquidMaterial);
+    this.view = new DrumRenderer(surface, layer, this.material, this.liquidMaterial, true);
     this.originalInstrumentEnabled = this.instrumentRoot.enabled;
     this.instrumentRoot.enabled = false;
     if (this.drumSamples && this.drumOutput) {
@@ -102,10 +120,63 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       heightCm: center && edgeZ ? center.distance(edgeZ) * 4 : null
     }));
   }
+  private startSpatial(source: Camera): void {
+    const tracking = this.sourceCameraObject.getComponent("Component.DeviceTracking");
+    if (!tracking || !this.handRouter || !this.drumSamples) {
+      print("[Resonance Pools] Missing world tracking, hand router or recorded toms.");
+      return;
+    }
+    this.view = new DrumRenderer(this.getSceneObject(), source.renderLayer, this.material, this.liquidMaterial, false);
+    try {
+      this.handRouter.synthEngine.setTomBank(new TomSampleBank(this.drumSamples));
+    } catch (error) {
+      print(`[Resonance Pools] Drum audio could not start: ${error}`);
+    }
+    const hands = HandInputData.getInstance();
+    const left = hands.getHand("left");
+    const right = hands.getHand("right");
+    const spatial = new SpatialDrumHands(
+      new WorldSurfaceQuery(), this.drums,
+      (points, plane) => this.view.showTrail(points, plane),
+      (circle, plane) => this.place(circle, plane),
+      (hit, strong) => this.strike(hit, strong),
+      () => this.reset()
+    );
+    this.spatial = spatial;
+    this.handRouter.resonancePoolInput = {
+      update: (dt, blocked) => {
+        const status = tracking.getNativeARTrackingState();
+        if (blocked || tracking.getActualDeviceTrackingMode() !== DeviceTrackingMode.World ||
+            (status !== NativeARTrackingState.Normal && status !== NativeARTrackingState.Unsupported)) {
+          spatial.cancelInput();
+          return;
+        }
+        const eye = this.sourceCameraObject.getTransform().getWorldPosition();
+        spatial.update(this.readHand(left), this.readHand(right), eye, getTime(), dt);
+      },
+      usesHand: side => spatial.usesHand(side)
+    };
+    this.createEvent("WorldTrackingResetEvent").bind(() => this.reset());
+    this.createEvent("UpdateEvent").bind(() => this.view.update(getTime()));
+    print("[Resonance Pools] Spatial ready");
+  }
+  private readHand(hand: TrackedHand): PoolHand | null {
+    if (!hand.isTracked() || !hand.indexTip || !hand.middleTip || !hand.thumbTip) return null;
+    const tip = hand.indexTip.position;
+    const middlePinchCm = hand.middleTip.position.distance(hand.thumbTip.position);
+    if (!Number.isFinite(tip.x + tip.y + tip.z) || !Number.isFinite(middlePinchCm)) return null;
+    return { tip, middlePinchCm, indexPinching: hand.isPinching() };
+  }
   private restoreInstrument(): void {
     this.audio?.clear();
     this.harmony.clear();
     this.shiftHeld = false;
+    if (this.spatial) {
+      this.spatial.cancelInput();
+      this.handRouter.resonancePoolInput = null;
+      this.handRouter.synthEngine.setTomBank(null);
+      this.spatial = null;
+    }
     if (this.originalInstrumentEnabled !== null && !isNull(this.instrumentRoot)) {
       this.instrumentRoot.enabled = this.originalInstrumentEnabled;
       this.originalInstrumentEnabled = null;
@@ -183,7 +254,8 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private strike(hit: DrumHit, strong: boolean): void {
     const time = getTime();
     const note = tomNote(hit);
-    this.audio?.strike(note.index, strong);
+    if (this.spatial) this.handRouter.synthEngine.triggerTom(note.index, strong);
+    else this.audio?.strike(note.index, strong);
     this.view.strike(hit.drum, hit.local, time);
     this.harmony.strike(hit, time, (name, a, b, c) => {
       this.view.strike(a.drum, a.local, time, true);
@@ -201,13 +273,20 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       if (this.stroke.length > 1) print("[Resonance Pools] rejected invalid circle");
       return;
     }
-    const drum = this.drums.add(circle);
+    this.place(circle);
+  }
+  private place(circle: DrawnCircle, plane?: SurfacePlane): void {
+    const drum = this.drums.add(circle, plane);
     if (typeof drum === "string") {
       print(`[Resonance Pools] rejected ${drum}`);
       return;
     }
     this.view.showDrum(drum.slot, drum);
-    print("[Resonance Pools] placed " + JSON.stringify(drum));
+    const normal = plane?.normal;
+    print("[Resonance Pools] placed " + JSON.stringify({
+      id: drum.id, center: drum.center, radius: drum.radius,
+      normal: normal ? [normal.x, normal.y, normal.z] : undefined
+    }));
   }
   private clearPointer(): void {
     this.activePointer = null;
@@ -220,6 +299,10 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private reset(): void {
     this.clearPointer();
     this.audio?.clear();
+    if (this.spatial) {
+      this.spatial.cancelInput();
+      this.handRouter.synthEngine.clearTomVoices();
+    }
     this.harmony.clear();
     this.drums.clear();
     this.view.clear();

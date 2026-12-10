@@ -1,6 +1,7 @@
 import { AcousticEnsembleBootstrap, MAX_PLACED_ANCHORS, PLACEMENT_MATERIALS } from "./AcousticEnsembleBootstrap";
 import type { MaterialPreset } from "./ModalSynthEngine";
 import type { AnchorNode } from "./TensionBridgeController";
+import { WorldSurfaceQuery } from "./WorldSurfaceQuery";
 
 export type PlacementTool = "Place" | "Move" | "Remove";
 export type PlacementMode = "Surface" | "Free";
@@ -9,12 +10,8 @@ const TOOLS: readonly (readonly [PlacementTool, PlacementMode])[] = [
 ];
 const MAX_RAY_CM = 250;
 const PICK_RADIUS_CM = 3;
-const HIT_LIFETIME_SEC = 0.25;
-const MIN_QUERY_INTERVAL_SEC = 0.10;
 const SURFACE_LIFT_CM = 0.6;
-type AimRay = { origin: vec3; direction: vec3 };
 type PlacementPose = { position: vec3; rotation: quat };
-type SurfaceHit = { pose: PlacementPose; ray: AimRay; queriedAt: number };
 
 export class SurfaceAnchorPlacement {
   public active = false;
@@ -25,13 +22,7 @@ export class SurfaceAnchorPlacement {
   private selected: AnchorNode | null = null;
   private picked: AnchorNode | null = null;
   private candidate: PlacementPose | null = null;
-  private ray: AimRay | null = null;
-  private hit: SurfaceHit | null = null;
-  private session: HitTestSession | null = null;
-  private sessionRunning = false;
-  private querySerial = 0;
-  private nextQueryAt = 0;
-  private waitingUntil = 0;
+  private readonly query = new WorldSurfaceQuery(() => this.showFreshHit(getTime()));
   private readonly cursor: SceneObject;
   private readonly visual: RenderMeshVisual | null;
   private readonly dotMesh: RenderMesh | null;
@@ -62,25 +53,7 @@ export class SurfaceAnchorPlacement {
     this.setTool("Place");
   }
   private syncQuerySession(): void {
-    const queryNeeded = this.native && this.mode === "Surface" && this.needsDestination();
-    if (queryNeeded === this.sessionRunning) return;
-    try {
-      if (queryNeeded) {
-        if (!this.session) {
-          const module = require("LensStudio:WorldQueryModule") as WorldQueryModule;
-          const options = HitTestSessionOptions.create();
-          options.filter = true;
-          this.session = module.createHitTestSessionWithOptions(options);
-        }
-        this.session.start();
-        this.sessionRunning = true;
-      } else {
-        this.sessionRunning = false;
-        this.session?.stop();
-      }
-    } catch (error) {
-      print(`[SurfaceAnchorPlacement] World Query unavailable: ${error}`);
-    }
+    this.query.setActive(this.native && this.mode === "Surface" && this.needsDestination());
   }
   public setTool(tool: PlacementTool, mode: PlacementMode = this.mode): void {
     this.tool = tool;
@@ -115,11 +88,7 @@ export class SurfaceAnchorPlacement {
     if (!isNull(this.cursor)) this.cursor.destroy();
   }
   public clearAim(): void {
-    if (this.ray || this.hit || this.waitingUntil > 0) this.querySerial++;
-    this.ray = null;
-    this.hit = null;
-    this.nextQueryAt = 0;
-    this.waitingUntil = 0;
+    this.query.clear();
     this.setCandidate(null, null);
   }
   public updatePreviewAim(point: vec3 | null, normal: vec3): void {
@@ -171,15 +140,13 @@ export class SurfaceAnchorPlacement {
       this.setCandidate(this.poseAt(interactionPoint, ray.direction.uniformScale(-1)), null);
       return;
     }
-    this.ray = ray;
     const now = getTime();
+    this.query.update(ray.origin, ray.direction, now);
     this.showFreshHit(now);
-    if (!this.sessionRunning || !this.session || now < this.nextQueryAt || now < this.waitingUntil) return;
-    this.requestHit(this.session, ray, now);
   }
   public confirm(): boolean {
     if (!this.active) return false;
-    if (this.mode === "Surface" && this.ray && this.needsDestination()) this.showFreshHit(getTime());
+    if (this.native && this.mode === "Surface" && this.needsDestination()) this.showFreshHit(getTime());
     let changed = false;
     switch (this.tool) {
       case "Place":
@@ -207,41 +174,10 @@ export class SurfaceAnchorPlacement {
   private needsDestination(): boolean {
     return this.tool === "Place" || (this.tool === "Move" && this.selected !== null);
   }
-  private requestHit(session: HitTestSession, ray: AimRay, now: number): void {
-    const id = ++this.querySerial;
-    const origin = new vec3(ray.origin.x, ray.origin.y, ray.origin.z);
-    const direction = ray.direction;
-    this.nextQueryAt = now + MIN_QUERY_INTERVAL_SEC;
-    this.waitingUntil = now + HIT_LIFETIME_SEC;
-    try {
-      session.hitTest(origin, origin.add(direction.uniformScale(MAX_RAY_CM)), result => {
-        if (!this.active || id !== this.querySerial) return;
-        this.waitingUntil = 0;
-        this.hit = null;
-        if (result && result.normal.lengthSquared > 0.001) {
-          const hitRange = result.position.sub(origin);
-          if (hitRange.dot(direction) > 0 && hitRange.length <= MAX_RAY_CM + 1) {
-            const normal = result.normal.normalize();
-            const outward = normal.dot(direction) > 0 ? normal.uniformScale(-1) : normal;
-            const pose = this.poseAt(result.position.add(outward.uniformScale(SURFACE_LIFT_CM)), outward);
-            this.hit = { pose, ray: { origin, direction }, queriedAt: now };
-          }
-        }
-        this.showFreshHit(getTime());
-      });
-    } catch (error) {
-      this.sessionRunning = false;
-      this.clearAim();
-      session.stop();
-      print(`[SurfaceAnchorPlacement] Hit testing stopped: ${error}`);
-    }
-  }
   private showFreshHit(now: number): void {
-    const hit = this.hit;
-    const aim = this.ray;
-    const valid = hit && aim && now - hit.queriedAt <= HIT_LIFETIME_SEC &&
-      hit.ray.origin.distance(aim.origin) < 5 && hit.ray.direction.dot(aim.direction) > 0.9976;
-    this.setCandidate(valid ? hit.pose : null, null);
+    const hit = this.query.fresh(now);
+    const pose = hit ? this.poseAt(hit.position.add(hit.normal.uniformScale(SURFACE_LIFT_CM)), hit.normal) : null;
+    this.setCandidate(pose, null);
   }
   private poseAt(position: vec3, normal: vec3): PlacementPose {
     return { position, rotation: quat.rotationFromTo(vec3.up(), normal) };

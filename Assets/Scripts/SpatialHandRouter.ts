@@ -56,6 +56,10 @@ export class SpatialHandRouter extends BaseScriptComponent {
   @hint("Dominant hand ('right' or 'left') used for primary pinch-drag & plucking")
   dominantHandSide: string = "right";
   public surfacePlacement!: SurfaceAnchorPlacement;
+  public resonancePoolInput: {
+    update(dt: number, blocked: boolean): void;
+    usesHand(side: "left" | "right"): boolean;
+  } | null = null;
   private worldTracking: DeviceTracking | null = null;
   private placementNeedsOpenHand = true;
   private placementPinch = false;
@@ -132,6 +136,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
         this.pokeCooldowns.set(key, val - dt);
       }
     });
+    this.resonancePoolInput?.update(dt, this.surfacePlacement.active || this.nativeMenuContact);
     if (!this.desktopInputActive) {
       if (!this.surfacePlacement.active) this.processFretHand();
       const menuConsumedInput = this.processNonDominantPalmMenu();
@@ -145,7 +150,9 @@ export class SpatialHandRouter extends BaseScriptComponent {
   // =========================================================================
   private processDominantHand(dt: number): void {
     const hand = this.dominantHand;
-    if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip) {
+    const ownsPinch = this.activeSourceAnchorId !== null || this.unhookTarget !== null;
+    if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip ||
+        (!ownsPinch && this.resonancePoolInput?.usesHand(hand.handType))) {
       this.cancelDominantInput();
       return;
     }
@@ -182,7 +189,8 @@ export class SpatialHandRouter extends BaseScriptComponent {
   }
   private processFretHand(): void {
     const hand = this.nonDominantHand;
-    if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip) {
+    if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip ||
+        this.resonancePoolInput?.usesHand(hand.handType)) {
       this.fretNeedsOpenHand = true;
       this.routeFrettingInput(null, false);
       return;
@@ -442,6 +450,7 @@ export class SpatialHandRouter extends BaseScriptComponent {
     this.setMenuPose(camera.screenSpaceToWorldSpace(new vec2(x, y), depth));
     const dominant = this.dominantHand;
     const fingertip = dominant?.isTracked() && !dominant.isPinching() && this.activeSourceAnchorId === null
+      && !this.resonancePoolInput?.usesHand(dominant.handType)
       ? dominant.indexTip?.position : null;
     return this.routePalmMenuContact(fingertip ?? null);
   }

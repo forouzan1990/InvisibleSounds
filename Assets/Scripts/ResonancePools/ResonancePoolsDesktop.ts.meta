@@ -29,8 +29,10 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    desktopTopDown: false
     drumOutput: false
     drumSamples: false
+    handRouter: false
     instrumentRoot: false
     liquidMaterial: false
     material: false
@@ -50,6 +52,8 @@
       liquidMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       drumSamples: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
       drumOutput: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      handRouter: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      desktopTopDown: true
   ScriptTypes:
     -
       {}
@@ -60,3 +64,5 @@
     - // @input Asset.Material liquidMaterial
     - // @input Asset.AudioTrackAsset drumSamples
     - // @input Asset.AudioTrackAsset drumOutput
+    - // @input AssignableType_1 handRouter
+    - '// @input bool desktopTopDown = true {"hint":"Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera."}'
