@@ -4,6 +4,7 @@
  */
 import { bridgeNoteHz } from "./TensionBridgeController";
 import type { BridgeLink } from "./TensionBridgeController";
+import { MASTER_TARGET_POWER, MAX_AUDIO_VOICES } from "./AudioLimits";
 
 export type MaterialPreset = "WOOD" | "GLASS" | "METAL" | "FABRIC" | "PLASTIC";
 export type ScaleMood = "PENTATONIC" | "LYDIAN" | "DORIAN";
@@ -49,8 +50,6 @@ export interface LoopStepEvent {
 }
 export const LOOP_STEPS = 16;
 const MOODS: readonly ScaleMood[] = ["PENTATONIC", "LYDIAN", "DORIAN"];
-// Leave headroom for the RMS detector to settle during a sudden burst.
-const MASTER_TARGET_POWER = 10 ** (-13.5 / 10);
 const INSTRUMENT_PROFILES: Record<MaterialPreset, InstrumentProfile> = {
   WOOD: { ratios: [1, 2.98, 5.85], cutoffBaseHz: 900, cutoffRangeHz: 3000, durationSec: 1.35 },
   GLASS: { ratios: [1, 2.01, 3.83], cutoffBaseHz: 2200, cutoffRangeHz: 4300, durationSec: 2.4 },
@@ -89,7 +88,6 @@ export class ModalSynthEngine extends BaseScriptComponent {
   private audioControl: AudioOutputProvider;
   private frameBuffer: Float32Array;
   private voices: ModalVoice[] = [];
-  private readonly MAX_VOICES = 6;
   private loopState: LoopState = "idle";
   private resumeState: LoopState = "idle";
   private readonly loopSteps: LoopStepEvent[][] = Array.from({ length: LOOP_STEPS }, () => []);
@@ -114,7 +112,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   private initVoicePool(): void {
     const stealSamples = Math.floor(this.sampleRate * 0.04); // 40ms anti-click fade
-    for (let i = 0; i < this.MAX_VOICES; i++) {
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
       this.voices.push({
         active: false,
         fromLoop: false,
@@ -291,7 +289,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   public getActiveVoiceCount(): number {
     let count = 0;
-    for (let i = 0; i < this.MAX_VOICES; i++) {
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
       if (this.voices[i].active) count++;
     }
     return count;
@@ -339,7 +337,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
     // 1. Find an inactive voice or steal the oldest active voice
     let chosenIdx = -1;
     let oldestAge = -1;
-    for (let i = 0; i < this.MAX_VOICES; i++) {
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
       if (!this.voices[i].active) {
         chosenIdx = i;
         break;
@@ -482,7 +480,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
       }
       // 2. Sum the active instruments.
       let mix = 0.0;
-      for (let v = 0; v < this.MAX_VOICES; v++) {
+      for (let v = 0; v < MAX_AUDIO_VOICES; v++) {
         const voice = this.voices[v];
         if (!voice.active) continue;
         const tSec = voice.ageSamples / this.sampleRate;

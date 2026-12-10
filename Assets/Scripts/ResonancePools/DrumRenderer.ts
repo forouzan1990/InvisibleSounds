@@ -140,14 +140,13 @@ export class DrumRenderer {
   public update(time: number): void {
     if (this.slots[0].drum) this.liquidMaterial.mainPass.effectTime = time;
   }
-  public strike(drum: Drum, local: SurfacePoint, time: number): void {
-    const slot = this.slots.find(view => view.drum === drum);
-    if (!slot) return;
+  public strike(drum: Drum, local: SurfacePoint, time: number, golden = false): void {
+    const slot = this.slots[drum.slot];
     // The shared disc's UV maps its radius to one in the shader.
     this.impact.x = local.x / drum.radius;
     this.impact.y = local.z / drum.radius;
     this.impact.z = time;
-    this.impact.w = 1;
+    this.impact.w = golden ? 2 : 1;
     slot.pass[IMPACT_UNIFORMS[slot.nextImpact]] = this.impact;
     slot.nextImpact = (slot.nextImpact + 1) % IMPACT_UNIFORMS.length;
   }

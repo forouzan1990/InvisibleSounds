@@ -1031,6 +1031,8 @@
       instrumentRoot: !<reference.SceneObject> bc434a40-60e7-435c-921e-39b339d857d7
       material: !<reference.Material> c0584664-d53f-4345-a8c9-0331193a4daf
       liquidMaterial: !<reference.Material> 8c68b24a-aa97-4e14-9618-ae6a96f44034
+      drumSamples: !<reference.AudioTrackAsset> 3c5f583a-743d-460a-a92b-2ebd2098abfc
+      drumOutput: !<reference.AudioTrackAsset> 4c3b12c7-d59a-4153-bf91-2be10ebf769b
   ScriptTypes:
     "":
       {}

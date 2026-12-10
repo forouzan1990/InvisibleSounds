@@ -29,6 +29,8 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    drumOutput: false
+    drumSamples: false
     instrumentRoot: false
     liquidMaterial: false
     material: false
@@ -46,6 +48,8 @@
       instrumentRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       material: !<reference.Material> 00000000-0000-0000-0000-000000000000
       liquidMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      drumSamples: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      drumOutput: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
@@ -54,3 +58,5 @@
     - // @input SceneObject instrumentRoot
     - // @input Asset.Material material
     - // @input Asset.Material liquidMaterial
+    - // @input Asset.AudioTrackAsset drumSamples
+    - // @input Asset.AudioTrackAsset drumOutput
