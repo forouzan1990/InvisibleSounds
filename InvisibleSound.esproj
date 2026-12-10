@@ -30,7 +30,7 @@ metaInfo:
   videoPreviewHash: ""
   localizationsHash: ""
   fromTemplateName: Base Template
-  fromTemplateUrl: Lens Studio 5.25.1.26112106
+  fromTemplateUrl: Lens Studio 5.25.2.26120502
   activationCamera: Front
   sourceMapEnabled: false
   shaderCacheInvalidationEnabled: false
@@ -45,7 +45,7 @@ metaInfo:
     minor: 0
     patch: 0
     build: 0
-  documentId: 2ba26634-606e-4e21-a703-2cd159e6670e
+  documentId: 0e66c8c8-b192-4e11-acf2-240134d199b1
   originalDocumentId: 4492aa5f-47e4-4abe-9643-7d6f708b0869
   packageId: ""
   packageVersion: ""

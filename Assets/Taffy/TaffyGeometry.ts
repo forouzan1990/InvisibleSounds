@@ -1,0 +1,102 @@
+// Fixed-topology tube that is reshaped in place every frame: wide and flat where it meets
+// the surface, thinning toward the pinch tip like pulled taffy.
+
+export type TaffyShape = {
+  anchor: vec3;
+  normal: vec3;
+  tip: vec3;
+  baseRadius: number;
+  tipRadius: number;
+  stretch: number; // 0..1, sharpens the neck as the pull gets longer
+};
+
+const FLOATS_PER_VERTEX = 8;
+
+export class TaffyGeometry {
+  private readonly builder: MeshBuilder;
+  private readonly vertex = new Array<number>(FLOATS_PER_VERTEX).fill(0);
+
+  constructor(private readonly rings: number, private readonly segments: number) {
+    this.builder = new MeshBuilder([
+      { name: "position", components: 3 },
+      { name: "normal", components: 3, normalized: true },
+      { name: "texture0", components: 2 }
+    ]);
+    this.builder.topology = MeshTopology.Triangles;
+    this.builder.indexType = MeshIndexType.UInt16;
+
+    const columns = segments + 1;
+    const zeros = new Array<number>(rings * columns * FLOATS_PER_VERTEX).fill(0);
+    this.builder.appendVerticesInterleaved(zeros);
+
+    const indices: number[] = [];
+    for (let r = 0; r < rings - 1; r++) {
+      for (let s = 0; s < segments; s++) {
+        const a = r * columns + s;
+        const b = a + columns;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    this.builder.appendIndices(indices);
+    this.builder.updateMesh();
+  }
+
+  get mesh(): RenderMesh {
+    return this.builder.getMesh();
+  }
+
+  update(shape: TaffyShape): void {
+    const { anchor, tip } = shape;
+    const normal = shape.normal.normalize();
+    const pull = tip.sub(anchor);
+    const length = Math.max(pull.length, 0.001);
+
+    // The curve leaves the surface along its normal, then bends toward the hand.
+    const control = anchor.add(normal.uniformScale(length * 0.55));
+    const neckPower = 2.5 + shape.stretch * 4.5;
+
+    let side = this.perpendicular(normal);
+    const columns = this.segments + 1;
+
+    for (let r = 0; r < this.rings; r++) {
+      const t = r / (this.rings - 1);
+      const center = this.bezier(anchor, control, tip, t);
+      let tangent = this.bezierTangent(anchor, control, tip, t);
+      if (tangent.lengthSquared < 1e-6) tangent = normal;
+      tangent = tangent.normalize();
+
+      // Rotation-minimizing frame so the tube doesn't twist as the hand moves.
+      side = side.sub(tangent.uniformScale(side.dot(tangent)));
+      side = side.lengthSquared < 1e-6 ? this.perpendicular(tangent) : side.normalize();
+      const up = tangent.cross(side);
+
+      const radius = shape.tipRadius + (shape.baseRadius - shape.tipRadius) * Math.pow(1 - t, neckPower);
+
+      for (let s = 0; s <= this.segments; s++) {
+        const angle = (s / this.segments) * Math.PI * 2;
+        const radial = side.uniformScale(Math.cos(angle)).add(up.uniformScale(Math.sin(angle)));
+        const position = center.add(radial.uniformScale(radius));
+        const v = this.vertex;
+        v[0] = position.x; v[1] = position.y; v[2] = position.z;
+        v[3] = radial.x; v[4] = radial.y; v[5] = radial.z;
+        v[6] = s / this.segments; v[7] = t;
+        this.builder.setVertexInterleaved(r * columns + s, v);
+      }
+    }
+    this.builder.updateMesh();
+  }
+
+  private bezier(a: vec3, c: vec3, b: vec3, t: number): vec3 {
+    const u = 1 - t;
+    return a.uniformScale(u * u).add(c.uniformScale(2 * u * t)).add(b.uniformScale(t * t));
+  }
+
+  private bezierTangent(a: vec3, c: vec3, b: vec3, t: number): vec3 {
+    return c.sub(a).uniformScale(2 * (1 - t)).add(b.sub(c).uniformScale(2 * t));
+  }
+
+  private perpendicular(v: vec3): vec3 {
+    const reference = Math.abs(v.y) < 0.9 ? vec3.up() : vec3.right();
+    return v.cross(reference).normalize();
+  }
+}

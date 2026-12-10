@@ -6,6 +6,8 @@
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
     - !<own> bc434a40-60e7-435c-921e-39b339d857d7
+    - !<own> 31811189-b3e5-42db-a494-73a1f5d366f7
+    - !<own> cbc11ab5-d9d8-4308-b012-091db7f42151
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -722,6 +724,21 @@
     - !<own> a7da4af4-3d84-4acd-a31e-920a56b4c5c8
   Components:
     []
+- !<SceneObject/31811189-b3e5-42db-a494-73a1f5d366f7>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> ad1e2d31-7f25-47b7-ab30-284a20d33376
 - !<RenderMeshVisual/335c5f8b-2917-49e8-8af5-220696e9bc09>
   PrefabRemaps:
     []
@@ -1721,6 +1738,41 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
+- !<ScriptComponent/9fd7f172-545f-4ca2-b67d-b0a22665eae2>
+  PrefabRemaps:
+    []
+  Name: TaffyPull
+  Enabled: true
+  ScriptAsset: !<reference> 630b8cc3-7cbf-48f9-bc0c-0dbce0fb2a29
+  ScriptInputsDefault:
+    tipRadiusCm: true
+    maxPullCm: true
+    snapPullCm: true
+    grabRadiusCm: true
+    springStiffness: true
+    springDamping: true
+    rings: true
+    segments: true
+    color: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      cursorPrefab: !<reference.ObjectPrefab> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
+      baseRadiusCm: 3.500000
+      tipRadiusCm: 0.250000
+      maxPullCm: !<float> 45.000000
+      snapPullCm: !<float> 70.000000
+      grabRadiusCm: !<float> 6.000000
+      springStiffness: !<float> 260.000000
+      springDamping: !<float> 7.000000
+      rings: !<float> 18.000000
+      segments: !<float> 20.000000
+      color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 0.850000}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -1860,6 +1912,22 @@
     - !<own> f6687ab7-52ac-408d-a892-8a9559125450
   Components:
     []
+- !<ScriptComponent/ad1e2d31-7f25-47b7-ab30-284a20d33376>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/adb63959-ee1f-49ae-8340-0955760415a3>
   PrefabRemaps:
     []
@@ -2071,7 +2139,7 @@
   PrefabRemaps:
     []
   Name: AcousticEnsembleRoot
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -2174,6 +2242,22 @@
     - !<own> 0a0e1d78-8246-4f5b-ab1a-fdc51837956d
   Components:
     []
+- !<SceneObject/cbc11ab5-d9d8-4308-b012-091db7f42151>
+  PrefabRemaps:
+    []
+  Name: TaffyPrototype
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> d429ea89-0f26-4249-a885-2235d83f2492
+    - !<own> 9fd7f172-545f-4ca2-b67d-b0a22665eae2
 - !<Skin/ccf4d3bc-d3c2-4580-b9c5-62f164ef7eef>
   PrefabRemaps:
     []
@@ -2310,6 +2394,26 @@
   ScriptTypes:
     "":
       {}
+- !<RenderMeshVisual/d429ea89-0f26-4249-a885-2235d83f2492>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 6706030d-d884-4734-a903-43c81fd08032
+  Mesh: !<reference> 00000000-0000-0000-0000-000000000000
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/d4a9c5e3-fe96-4824-9b20-59f5ad39eabd>
   PrefabRemaps:
     []

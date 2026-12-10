@@ -1,0 +1,80 @@
+- !<AssetImportMetadata/f54ec669-e71c-47d9-9d8a-624b652cd9d3>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 630b8cc3-7cbf-48f9-bc0c-0dbce0fb2a29
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 630b8cc3-7cbf-48f9-bc0c-0dbce0fb2a29
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 34caa5d4-6ed3-4cf8-91d6-22e58a10d788
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/34caa5d4-6ed3-4cf8-91d6-22e58a10d788>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 158dc1cf-8ab1-48fd-8f30-77683f08c21a
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    baseRadiusCm: false
+    cameraObject: false
+    color: false
+    cursorPrefab: false
+    grabRadiusCm: false
+    maxPullCm: false
+    rings: false
+    segments: false
+    snapPullCm: false
+    springDamping: false
+    springStiffness: false
+    tipRadiusCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      cursorPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      baseRadiusCm: !<float> 5.000000
+      tipRadiusCm: 0.250000
+      maxPullCm: !<float> 45.000000
+      snapPullCm: !<float> 70.000000
+      grabRadiusCm: !<float> 6.000000
+      springStiffness: !<float> 260.000000
+      springDamping: !<float> 7.000000
+      rings: !<float> 18.000000
+      segments: !<float> 20.000000
+      color: !<Vec4> {x: 0.000000, y: 0.940000, z: 1.000000, w: 0.850000}
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject cameraObject
+    - '// @input Asset.ObjectPrefab cursorPrefab {"hint":"Optional marker shown where a pinch would grab the surface"}'
+    - // @input float baseRadiusCm = 3.5
+    - // @input float tipRadiusCm = 0.25
+    - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
+    - '// @input float snapPullCm = 70 {"hint":"Beyond this the taffy snaps and springs back"}'
+    - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'
+    - // @input float springStiffness = 260
+    - // @input float springDamping = 7
+    - // @input float rings = 18
+    - // @input float segments = 20
+    - '// @input vec4 color = {0,0.94,1,0.85} {"widget":"color"}'
