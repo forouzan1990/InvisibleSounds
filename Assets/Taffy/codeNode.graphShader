@@ -84,8 +84,9 @@ Nodes:
         Code:
           ClassType1: TEXT
           String: |-
-            // Taffy ghost: uv.y runs 0 at the surface to 1 at the pinch tip.
-            // colorInput1.rgb is the tint, colorInput1.a the overall energy (driven from script).
+            // Taffy: uv0.y is 1 on the surface skirt and falls to 0 where the flare becomes string,
+            // uv0.x is 1 at a held tip. uv1 is where the vertex sat in a frozen camera frame
+            // (negative when there is none). colorInput1.rgb is the light colour, .a the energy.
             input_texture_2d baseTexture;
             input_vec4 colorInput1;
             output_vec4 result;
@@ -93,18 +94,34 @@ Nodes:
             void main()
             {
             	vec2 uv = system.getSurfaceUVCoord0();
-            	float t = uv.y;
+            	float membrane = uv.y;
+            	float tip = uv.x;
+            	vec2 surfaceUV = system.getSurfaceUVCoord1();
             	vec3 n = normalize(system.getSurfaceNormalWorldSpace());
             	vec3 v = normalize(system.getViewVector());
             	float rim = pow(1.0 - abs(dot(n, v)), 1.2);
             
-            	float baseFade = smoothstep(0.0, 0.15, t);
-            	float tipGlow = smoothstep(0.97, 1.0, t);
-            	float flow = 0.5 + 0.5 * sin(t * 28.0 - system.getTimeElapsed() * 7.0);
+            	vec3 light = colorInput1.rgb;
+            	vec3 surface = light;
+            	if (surfaceUV.x >= 0.0) {
+            		surface = baseTexture.sample(clamp(surfaceUV, vec2(0.0), vec2(1.0))).rgb;
+            	}
             
-            	float intensity = (0.45 + 0.55 * rim + 0.12 * flow * rim) * baseFade + 0.35 * tipGlow;
-            	intensity *= colorInput1.a;
-            	result = vec4(colorInput1.rgb * intensity, intensity);
+            	// Real surface pattern on the stretched membrane, turning into light along the string.
+            	float matter = smoothstep(0.05, 0.7, membrane);
+            	vec3 colour = mix(light, surface * 1.35 + light * 0.08, matter);
+            
+            	// The outer edge of the skirt dissolves into the real surface.
+            	float edge = 1.0 - smoothstep(0.82, 1.0, membrane);
+            	float flow = 0.5 + 0.5 * sin(membrane * 18.0 - system.getTimeElapsed() * 5.0);
+            	float stringGlow = 0.45 + 0.55 * rim + 0.1 * flow * rim;
+            	float membraneGlow = 0.6 + 0.2 * rim;
+            	// Pluck energy brightens the string; the membrane stays calm so its pattern stays readable.
+            	float energy = colorInput1.a;
+            	float stringPart = (stringGlow + 0.3 * smoothstep(0.9, 1.0, tip)) * energy;
+            	float membranePart = membraneGlow * min(energy, 1.0);
+            	float intensity = mix(stringPart, membranePart, matter) * edge;
+            	result = vec4(colour * intensity, intensity);
             }
         CustomCodeNodeAsset:
           ClassType1: REFUID

@@ -29,6 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    attachRadiusCm: false
     baseRadiusCm: false
     cameraObject: false
     color: false
@@ -40,11 +41,15 @@
     lag: false
     materialIndex: false
     maxPullCm: false
+    maxStrings: false
+    minAttachCm: false
+    pokeRadiusCm: false
+    referenceHz: false
     rings: false
     segments: false
-    snapPullCm: false
     springDamping: false
     springStiffness: false
+    stringGrabRadiusCm: false
     synth: false
     tipRadiusCm: false
     twangHz: false
@@ -67,8 +72,13 @@
       tipRadiusCm: 0.250000
       coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
-      snapPullCm: !<float> 70.000000
       grabRadiusCm: !<float> 6.000000
+      attachRadiusCm: !<float> 6.000000
+      minAttachCm: !<float> 8.000000
+      stringGrabRadiusCm: !<float> 3.000000
+      pokeRadiusCm: 1.500000
+      referenceHz: !<float> 220.000000
+      maxStrings: !<float> 6.000000
       springStiffness: !<float> 260.000000
       springDamping: !<float> 7.000000
       lag: 0.550000
@@ -82,20 +92,25 @@
   InputLines:
     - // @input SceneObject cameraObject
     - '// @input Asset.ObjectPrefab cursorPrefab {"hint":"Optional marker shown where a pinch would grab the surface"}'
-    - '// @input AssignableType_1 synth {"hint":"Optional synth; plays a note when the taffy is released"}'
+    - '// @input AssignableType_1 synth {"hint":"Optional synth; plays notes when strings are plucked or released"}'
     - '// @input float materialIndex {"hint":"Sound material used when nothing has been detected", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
-    - '// @input AssignableType_2 detector {"hint":"Optional; detects the real surface material from the camera"}'
-    - '// @input bool colorByMaterial = true {"hint":"Tint the ghost by the detected material"}'
+    - '// @input AssignableType_2 detector {"hint":"Optional; samples the real surface look and material from the camera"}'
+    - '// @input bool colorByMaterial = true {"hint":"Colour strings by the sampled surface colour"}'
     - // @input float baseRadiusCm = 3.5
     - // @input float tipRadiusCm = 0.12
     - '// @input float coneLengthCm = 5 {"hint":"Length of the thick flare before it becomes string"}'
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
-    - '// @input float snapPullCm = 70 {"hint":"Beyond this the taffy snaps and springs back"}'
     - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'
+    - '// @input float attachRadiusCm = 6 {"hint":"Letting go this close to another surface connects the string to it"}'
+    - '// @input float minAttachCm = 8 {"hint":"Shortest string that can be connected"}'
+    - '// @input float stringGrabRadiusCm = 3 {"hint":"A pinch this close to a string plucks it"}'
+    - '// @input float pokeRadiusCm = 1.5 {"hint":"A fingertip this close to a string pokes it"}'
+    - '// @input float referenceHz = 220 {"hint":"Note of a string plucked 20 cm from its first surface, in Hz"}'
+    - '// @input float maxStrings = 6 {"hint":"Oldest strings retract beyond this many"}'
     - // @input float springStiffness = 140
     - // @input float springDamping = 9
     - '// @input float lag = 0.55 {"hint":"How loosely the strand trails the hand (0 = rigid)"}'
-    - '// @input float twangHz = 9 {"hint":"Visible twang frequency on release, in Hz"}'
-    - // @input float rings = 22
+    - '// @input float twangHz = 9 {"hint":"Visible vibration frequency, in Hz"}'
+    - // @input float rings = 32
     - // @input float segments = 20
     - '// @input vec4 color = {0,0.94,1,1} {"widget":"color"}'

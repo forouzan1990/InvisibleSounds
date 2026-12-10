@@ -1843,8 +1843,13 @@
     colorByMaterial: true
     coneLengthCm: true
     maxPullCm: true
-    snapPullCm: true
     grabRadiusCm: true
+    attachRadiusCm: true
+    minAttachCm: true
+    stringGrabRadiusCm: true
+    pokeRadiusCm: true
+    referenceHz: true
+    maxStrings: true
     lag: true
     twangHz: true
     segments: true
@@ -1862,8 +1867,13 @@
       tipRadiusCm: 0.120000
       coneLengthCm: !<float> 5.000000
       maxPullCm: !<float> 45.000000
-      snapPullCm: !<float> 70.000000
       grabRadiusCm: !<float> 6.000000
+      attachRadiusCm: !<float> 6.000000
+      minAttachCm: !<float> 8.000000
+      stringGrabRadiusCm: !<float> 3.000000
+      pokeRadiusCm: 1.500000
+      referenceHz: !<float> 220.000000
+      maxStrings: !<float> 6.000000
       springStiffness: !<float> 140.000000
       springDamping: !<float> 9.000000
       lag: 0.550000

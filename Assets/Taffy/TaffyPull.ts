@@ -2,30 +2,37 @@ import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/Hand
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
 import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
-import { MaterialDetector } from "./MaterialDetector";
-import { TaffyGeometry, TaffyShape } from "./TaffyGeometry";
+import { MaterialDetector, SurfaceAppearance } from "./MaterialDetector";
+import type { StrandEnd } from "./TaffyGeometry";
+import { StrandTuning, TaffyStrand } from "./TaffyStrand";
 
 type SurfacePoint = { position: vec3; normal: vec3; at: number };
-type Phase = "idle" | "held" | "release";
+
+type HandState = {
+  hand: TrackedHand | null;
+  cursor: SceneObject | null;
+  holding: TaffyStrand | null;
+  bending: TaffyStrand | null;
+  wasPinching: boolean;
+  lastPinchAt: number;
+  lostAt: number | null;
+  hit: SurfacePoint | null;
+  nextHitAt: number;
+  hitSerial: number;
+  lastIndex: vec3 | null;
+  indexVelocity: vec3;
+  touching: TaffyStrand[];
+};
 
 const HIT_MAX_RANGE_CM = 250;
 const HIT_INTERVAL_SEC = 0.08;
 const HIT_FRESH_SEC = 0.3;
+// Brief pinch flickers and tracking drops at full stretch shouldn't let go of the string.
+const PINCH_RELEASE_GRACE_SEC = 0.15;
+const TRACKING_GRACE_SEC = 0.6;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
-// Multipliers on the inspector tuning; decay is the twang's exponential rate per second.
-type MaterialFeel = {
-  twangHz: number; decay: number; amplitude: number;
-  stiffness: number; damping: number; lag: number; thickness: number;
-};
-const MATERIAL_FEEL: Record<MaterialPreset, MaterialFeel> = {
-  WOOD: { twangHz: 1, decay: 3.2, amplitude: 1, stiffness: 1, damping: 1, lag: 1, thickness: 1 },
-  GLASS: { twangHz: 1.6, decay: 2, amplitude: 0.7, stiffness: 1.3, damping: 0.8, lag: 0.6, thickness: 0.8 },
-  METAL: { twangHz: 2, decay: 1.2, amplitude: 0.6, stiffness: 1.6, damping: 0.6, lag: 0.4, thickness: 0.7 },
-  FABRIC: { twangHz: 0.45, decay: 7, amplitude: 1.5, stiffness: 0.5, damping: 1.6, lag: 1.6, thickness: 1.3 },
-  PLASTIC: { twangHz: 1.2, decay: 4.5, amplitude: 0.9, stiffness: 1.1, damping: 1.1, lag: 0.9, thickness: 1 }
-};
 const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
   WOOD: new vec3(1.0, 0.62, 0.25),
   GLASS: new vec3(0.55, 0.9, 1.0),
@@ -34,8 +41,10 @@ const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
   PLASTIC: new vec3(0.4, 1.0, 0.5)
 };
 
+// Pinch a real surface to pull a taffy string out of it. Let go while touching another surface
+// to connect it there; poke or pinch-pluck any string with either hand to play it.
 @component
-export class TaffyPull extends BaseScriptComponent {
+export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @input cameraObject!: SceneObject;
   @input
   @allowUndefined
@@ -43,7 +52,7 @@ export class TaffyPull extends BaseScriptComponent {
   cursorPrefab: ObjectPrefab;
   @input
   @allowUndefined
-  @hint("Optional synth; plays a note when the taffy is released")
+  @hint("Optional synth; plays notes when strings are plucked or released")
   synth: ModalSynthEngine;
   @input
   @widget(new ComboBoxWidget([
@@ -54,59 +63,37 @@ export class TaffyPull extends BaseScriptComponent {
   materialIndex: number = 0;
   @input
   @allowUndefined
-  @hint("Optional; detects the real surface material from the camera")
+  @hint("Optional; samples the real surface look and material from the camera")
   detector: MaterialDetector;
-  @input @hint("Tint the ghost by the detected material") colorByMaterial: boolean = true;
+  @input @hint("Colour strings by the sampled surface colour") colorByMaterial: boolean = true;
 
   @input baseRadiusCm: number = 3.5;
   @input tipRadiusCm: number = 0.12;
   @input @hint("Length of the thick flare before it becomes string") coneLengthCm: number = 5;
   @input @hint("Pull length that counts as fully stretched") maxPullCm: number = 45;
-  @input @hint("Beyond this the taffy snaps and springs back") snapPullCm: number = 70;
   @input @hint("Pinch must start within this distance of the surface") grabRadiusCm: number = 6;
+  @input @hint("Letting go this close to another surface connects the string to it") attachRadiusCm: number = 6;
+  @input @hint("Shortest string that can be connected") minAttachCm: number = 8;
+  @input @hint("A pinch this close to a string plucks it") stringGrabRadiusCm: number = 3;
+  @input @hint("A fingertip this close to a string pokes it") pokeRadiusCm: number = 1.5;
+  @input @hint("Note of a string plucked 20 cm from its first surface, in Hz") referenceHz: number = 220;
+  @input @hint("Oldest strings retract beyond this many") maxStrings: number = 6;
   @input springStiffness: number = 140;
   @input springDamping: number = 9;
   @input @hint("How loosely the strand trails the hand (0 = rigid)") lag: number = 0.55;
-  @input @hint("Visible twang frequency on release, in Hz") twangHz: number = 9;
-  @input rings: number = 22;
+  @input @hint("Visible vibration frequency, in Hz") twangHz: number = 9;
+  @input rings: number = 32;
   @input segments: number = 20;
   @input @widget(new ColorWidget()) color: vec4 = new vec4(0.0, 0.94, 1.0, 1.0);
 
-  private geometry!: TaffyGeometry;
-  private visual!: RenderMeshVisual;
+  private baseMaterial!: Material;
   private camera: Camera | null = null;
-  private cursor: SceneObject | null = null;
-
-  private phase: Phase = "idle";
-  private anchor = vec3.zero();
-  private normal = vec3.up();
-  private tip = vec3.zero();
-  private tipTarget = vec3.zero();
-  private tipVelocity = vec3.zero();
-
-  private targets: vec3[] = [];
-  private previousTargets: vec3[] = [];
-  private offsets: vec3[] = [];
-  private offsetVelocities: vec3[] = [];
-  private centres: vec3[] = [];
-
-  private releasedAt = 0;
-  private twangAmplitude = 0;
-  private twangSide = vec3.right();
-  private energy = 0;
-  private anchorMaterial: MaterialPreset = "WOOD";
-  private materialDetected = false;
-  private grabSerial = 0;
-  private thickness = 1;
-
-  private hand: TrackedHand | null = null;
-  private wasPinching = false;
+  private readonly strands: TaffyStrand[] = [];
+  private readonly hands: HandState[] = [];
   private session: HitTestSession | null = null;
-  private hoverHit: SurfacePoint | null = null;
-  private nextHitAt = 0;
-  private hitSerial = 0;
-
   private editor = false;
+
+  private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
   private planeOrigin = vec3.zero();
   private planeNormal = vec3.up();
@@ -117,23 +104,10 @@ export class TaffyPull extends BaseScriptComponent {
     transform.setWorldRotation(quat.quatIdentity());
     transform.setWorldScale(vec3.one());
 
-    this.geometry = new TaffyGeometry(Math.max(4, this.rings), Math.max(6, this.segments));
-    for (let i = 0; i < this.geometry.rings; i++) {
-      this.targets.push(vec3.zero());
-      this.previousTargets.push(vec3.zero());
-      this.offsets.push(vec3.zero());
-      this.offsetVelocities.push(vec3.zero());
-      this.centres.push(vec3.zero());
-    }
-    this.visual = this.getSceneObject().getComponent("Component.RenderMeshVisual");
-    this.visual.mesh = this.geometry.mesh;
-    this.visual.enabled = false;
-
-    if (this.cursorPrefab) {
-      this.cursor = this.cursorPrefab.instantiate(this.getSceneObject());
-      this.cursor.name = "Taffy Grab Cursor";
-      this.cursor.enabled = false;
-    }
+    // The visual on this object is only the template for each strand's own material.
+    const template = this.getSceneObject().getComponent("Component.RenderMeshVisual");
+    this.baseMaterial = template.mainMaterial;
+    template.enabled = false;
 
     this.editor = global.deviceInfoSystem.isEditor();
     this.createEvent("OnStartEvent").bind(() => this.start());
@@ -147,71 +121,138 @@ export class TaffyPull extends BaseScriptComponent {
   private start(): void {
     this.camera = this.cameraObject.getComponent("Component.Camera");
     if (this.editor) {
+      this.mouse = this.newHandState(null);
       this.bindMouse();
     } else {
       this.bindHands();
     }
-    print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "hand pinch + World Query"})`);
+    print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
   }
 
-  // ---------- Desktop Preview: mouse drag on a test tabletop ----------
+  private newHandState(hand: TrackedHand | null): HandState {
+    let cursor: SceneObject | null = null;
+    if (this.cursorPrefab) {
+      cursor = this.cursorPrefab.instantiate(this.getSceneObject());
+      cursor.name = "Taffy Grab Cursor";
+      cursor.enabled = false;
+    }
+    return {
+      hand, cursor, holding: null, bending: null, wasPinching: false, lastPinchAt: -Infinity,
+      lostAt: null, hit: null, nextHitAt: 0, hitSerial: 0, lastIndex: null,
+      indexVelocity: vec3.zero(), touching: []
+    };
+  }
+
+  // ---------- Desktop Preview: mouse on a test tabletop ----------
 
   private bindMouse(): void {
     // The screen centre lands on the table PREVIEW_PLANE_DISTANCE_CM away; if the camera is
     // nearly level the table is dropped so it isn't seen edge-on. The camera looks along `back`.
     const cam = this.cameraObject.getTransform();
-    this.planeNormal = vec3.up();
     const centre = cam.getWorldPosition().add(cam.back.uniformScale(PREVIEW_PLANE_DISTANCE_CM));
     const drop = Math.max(0, PREVIEW_TABLE_DROP_CM - (cam.getWorldPosition().y - centre.y));
     this.planeOrigin = centre.add(vec3.down().uniformScale(drop));
+    const state = this.mouse!;
 
     this.createEvent("HoverEvent").bind(e => {
-      if (this.phase === "held") return;
-      this.showCursor(this.planePoint(e.getHoverPosition()));
+      if (state.holding || state.bending) return;
+      const point = this.planePoint(e.getHoverPosition());
+      this.showCursor(state, point);
+      if (point) this.prefetch(point, this.planeNormal);
     });
-    this.createEvent("HoverEndEvent").bind(() => this.showCursor(null));
+    this.createEvent("HoverEndEvent").bind(() => this.showCursor(state, null));
     this.createEvent("TouchStartEvent").bind(e => {
       if (this.mouseTouchId !== null) return;
-      const point = this.planePoint(e.getTouchPosition());
-      if (!point) return;
       this.mouseTouchId = e.getTouchId();
-      this.grab(point, this.planeNormal);
+      this.mouseDown(state, e.getTouchPosition());
     });
     this.createEvent("TouchMoveEvent").bind(e => {
-      if (e.getTouchId() !== this.mouseTouchId || this.phase !== "held") return;
-      const point = this.planePoint(e.getTouchPosition());
-      if (point) this.hold(this.mouseToTip(point));
+      if (e.getTouchId() === this.mouseTouchId) this.mouseMove(state, e.getTouchPosition());
     });
     this.createEvent("TouchEndEvent").bind(e => {
       if (e.getTouchId() !== this.mouseTouchId) return;
       this.mouseTouchId = null;
-      if (this.phase === "held") this.release();
+      this.mouseUp(state, e.getTouchPosition());
     });
   }
 
-  private planePoint(screen: vec2): vec3 | null {
+  private mouseDown(state: HandState, screen: vec2): void {
+    const ray = this.screenRay(screen);
+    if (!ray) return;
+    const picked = this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
+    if (picked) {
+      this.takeString(state, picked.strand, picked.p, this.closestOnRay(ray, picked.point));
+      return;
+    }
+    const point = this.planePoint(screen);
+    if (point) this.startStrand(state, point, this.planeNormal);
+  }
+
+  private mouseMove(state: HandState, screen: vec2): void {
+    if (state.holding) {
+      const point = this.planePoint(screen);
+      if (point) state.holding.holdAt(this.mouseToTip(state.holding, point));
+    } else if (state.bending) {
+      const ray = this.screenRay(screen);
+      if (!ray) return;
+      const hit = state.bending.nearestToRay(ray.origin, ray.direction);
+      const amplitude = state.bending.bendTo(this.closestOnRay(ray, hit.point));
+      if (amplitude > 0) this.finishBend(state, amplitude);
+    }
+  }
+
+  private mouseUp(state: HandState, screen: vec2): void {
+    if (state.holding) {
+      // A mouse can't touch a second surface, so a long drag connects where it ends on the table.
+      const point = this.planePoint(screen);
+      const strand = state.holding;
+      if (point && point.distance(strand.start.position) >= this.minAttachCm) {
+        this.connect(state, { position: point, normal: this.planeNormal, at: getTime() });
+      } else {
+        this.letGo(state);
+      }
+    } else if (state.bending) {
+      this.finishBend(state, state.bending.endBend());
+    }
+  }
+
+  private screenRay(screen: vec2): { origin: vec3; direction: vec3 } | null {
     if (!this.camera) return null;
-    const near = this.camera.screenSpaceToWorldSpace(screen, 0);
-    const ray = this.camera.screenSpaceToWorldSpace(screen, 100).sub(near);
-    const denominator = ray.dot(this.planeNormal);
+    const origin = this.camera.screenSpaceToWorldSpace(screen, 0);
+    const direction = this.camera.screenSpaceToWorldSpace(screen, 100).sub(origin).normalize();
+    return { origin, direction };
+  }
+
+  private closestOnRay(ray: { origin: vec3; direction: vec3 }, point: vec3): vec3 {
+    const along = Math.max(0, point.sub(ray.origin).dot(ray.direction));
+    return ray.origin.add(ray.direction.uniformScale(along));
+  }
+
+  private planePoint(screen: vec2): vec3 | null {
+    const ray = this.screenRay(screen);
+    if (!ray) return null;
+    const denominator = ray.direction.dot(this.planeNormal);
     if (Math.abs(denominator) < 1e-4) return null;
-    const t = this.planeOrigin.sub(near).dot(this.planeNormal) / denominator;
-    return t >= 0 ? near.add(ray.uniformScale(t)) : null;
+    const t = this.planeOrigin.sub(ray.origin).dot(this.planeNormal) / denominator;
+    return t >= 0 ? ray.origin.add(ray.direction.uniformScale(t)) : null;
   }
 
   // A mouse can only move along the plane, so dragging distance is also used as pull-out height.
-  private mouseToTip(point: vec3): vec3 {
-    const drag = point.sub(this.anchor);
-    return this.anchor.add(drag.uniformScale(0.6)).add(this.normal.uniformScale(drag.length * 0.8));
+  private mouseToTip(strand: TaffyStrand, point: vec3): vec3 {
+    const anchor = strand.start.position;
+    const drag = point.sub(anchor);
+    return anchor.add(drag.uniformScale(0.6)).add(strand.start.normal.uniformScale(drag.length * 0.8));
   }
 
-  // ---------- Specs: dominant-hand pinch + World Query hit test ----------
+  // ---------- Specs: both hands, pinch + World Query hit test ----------
 
   private bindHands(): void {
-    try {
-      this.hand = HandInputData.getInstance().getHand("right");
-    } catch (error) {
-      print(`[TaffyPull] Hand tracking unavailable: ${error}`);
+    for (const side of ["right", "left"] as const) {
+      try {
+        this.hands.push(this.newHandState(HandInputData.getInstance().getHand(side)));
+      } catch (error) {
+        print(`[TaffyPull] ${side} hand unavailable: ${error}`);
+      }
     }
     try {
       const module = require("LensStudio:WorldQueryModule") as WorldQueryModule;
@@ -224,220 +265,279 @@ export class TaffyPull extends BaseScriptComponent {
     }
   }
 
-  private updateHand(): void {
-    const hand = this.hand;
+  private updateHand(state: HandState, dt: number): void {
+    const hand = state.hand;
+    const now = getTime();
     if (!hand || !hand.isTracked() || !hand.indexTip || !hand.thumbTip) {
-      if (this.phase === "held") this.release();
-      this.wasPinching = false;
-      this.showCursor(null);
+      if (state.lostAt === null) state.lostAt = now;
+      if (now - state.lostAt > TRACKING_GRACE_SEC) this.dropEverything(state);
+      state.lastIndex = null;
+      this.showCursor(state, null);
       return;
     }
-    const pinchPoint = hand.indexTip.position.add(hand.thumbTip.position).uniformScale(0.5);
-    const pinching = hand.isPinching();
+    state.lostAt = null;
 
-    if (this.phase === "held") {
-      if (pinching) this.hold(pinchPoint);
-      else this.release();
-    } else {
-      this.requestHit(pinchPoint);
-      const hit = this.freshHit();
-      const grabbable = hit !== null && hit.position.distance(pinchPoint) <= this.grabRadiusCm;
-      this.showCursor(grabbable ? hit.position : null);
-      if (grabbable) this.detector?.detect(hit.position);
-      if (pinching && !this.wasPinching && grabbable) this.grab(hit.position, hit.normal);
+    const index = hand.indexTip.position;
+    const pinchPoint = index.add(hand.thumbTip.position).uniformScale(0.5);
+    if (state.lastIndex && dt > 0) state.indexVelocity = index.sub(state.lastIndex).uniformScale(1 / dt);
+    state.lastIndex = index;
+
+    const rawPinch = hand.isPinching();
+    if (rawPinch) state.lastPinchAt = now;
+    const pinching = rawPinch || (state.wasPinching && now - state.lastPinchAt < PINCH_RELEASE_GRACE_SEC);
+    const pinchStarted = pinching && !state.wasPinching;
+    state.wasPinching = pinching;
+
+    this.requestHit(state, pinchPoint);
+    const hit = this.freshHit(state);
+    const nearSurface = hit !== null && hit.position.distance(pinchPoint) <= this.grabRadiusCm;
+
+    if (state.holding) {
+      const strand = state.holding;
+      const canConnect = hit !== null && hit.position.distance(pinchPoint) <= this.attachRadiusCm
+        && hit.position.distance(strand.start.position) >= this.minAttachCm;
+      this.showCursor(state, canConnect ? hit.position : null);
+      if (canConnect) this.prefetch(hit.position, hit.normal);
+      if (pinching) strand.holdAt(pinchPoint);
+      else if (canConnect) this.connect(state, hit);
+      else this.letGo(state);
+      return;
     }
-    this.wasPinching = pinching;
+
+    if (state.bending) {
+      this.showCursor(state, null);
+      if (pinching) {
+        const amplitude = state.bending.bendTo(pinchPoint);
+        if (amplitude > 0) this.finishBend(state, amplitude);
+      } else {
+        this.finishBend(state, state.bending.endBend());
+      }
+      return;
+    }
+
+    if (!pinching) this.pokeStrings(state, index);
+    const picked = this.pickStrand(s => s.nearest(pinchPoint), this.stringGrabRadiusCm);
+    this.showCursor(state, nearSurface && !picked ? hit.position : null);
+    if (nearSurface) this.prefetch(hit.position, hit.normal);
+    if (!pinchStarted) return;
+    if (picked) this.takeString(state, picked.strand, picked.p, pinchPoint);
+    else if (nearSurface) this.startStrand(state, hit.position, hit.normal);
   }
 
-  private requestHit(target: vec3): void {
+  // A fingertip passing through a string plucks it once, harder the faster it moves.
+  private pokeStrings(state: HandState, index: vec3): void {
+    for (const strand of this.strands) {
+      if (strand.phase === "retract") continue;
+      const hit = strand.nearest(index);
+      const touching = state.touching.indexOf(strand);
+      if (touching >= 0) {
+        if (hit.distance > this.pokeRadiusCm * 2) state.touching.splice(touching, 1);
+        continue;
+      }
+      if (hit.distance > this.pokeRadiusCm) continue;
+      state.touching.push(strand);
+      const speed = state.indexVelocity.length;
+      const amplitude = Math.min(2.5, Math.max(0.5, speed * 0.02)) * strand.feel.amplitude;
+      strand.pluck(hit.p, amplitude, strand.sideToward(state.indexVelocity));
+      this.playPluck(strand, hit.p, Math.min(1, 0.3 + speed / 150));
+    }
+  }
+
+  private requestHit(state: HandState, target: vec3): void {
     const now = getTime();
-    if (!this.session || now < this.nextHitAt) return;
-    this.nextHitAt = now + HIT_INTERVAL_SEC;
+    if (!this.session || now < state.nextHitAt) return;
+    state.nextHitAt = now + HIT_INTERVAL_SEC;
     const origin = this.cameraObject.getTransform().getWorldPosition();
     const direction = target.sub(origin).normalize();
-    const id = ++this.hitSerial;
+    const id = ++state.hitSerial;
     this.session.hitTest(origin, origin.add(direction.uniformScale(HIT_MAX_RANGE_CM)), result => {
-      if (id !== this.hitSerial) return;
+      if (id !== state.hitSerial) return;
       if (!result || result.normal.lengthSquared < 1e-4) {
-        this.hoverHit = null;
+        state.hit = null;
         return;
       }
       let normal = result.normal.normalize();
       if (normal.dot(direction) > 0) normal = normal.uniformScale(-1);
-      this.hoverHit = { position: result.position, normal, at: getTime() };
+      state.hit = { position: result.position, normal, at: getTime() };
     });
   }
 
-  private freshHit(): SurfacePoint | null {
-    const hit = this.hoverHit;
+  private freshHit(state: HandState): SurfacePoint | null {
+    const hit = state.hit;
     return hit && getTime() - hit.at <= HIT_FRESH_SEC ? hit : null;
   }
 
-  // ---------- Pull, release and secondary motion ----------
+  // ---------- Strings ----------
 
-  private grab(position: vec3, normal: vec3): void {
-    this.anchor = position;
-    this.normal = normal.normalize();
-    this.tip = position.add(this.normal.uniformScale(0.5));
-    this.tipTarget = this.tip;
-    this.tipVelocity = vec3.zero();
-    this.twangAmplitude = 0;
-    for (let i = 0; i < this.offsets.length; i++) {
-      this.offsets[i] = vec3.zero();
-      this.offsetVelocities[i] = vec3.zero();
+  private pickStrand(
+    measure: (strand: TaffyStrand) => { p: number; distance: number; point: vec3 },
+    radius: number
+  ): { strand: TaffyStrand; p: number; point: vec3 } | null {
+    let best: { strand: TaffyStrand; p: number; point: vec3 } | null = null;
+    let bestDistance = radius;
+    for (const strand of this.strands) {
+      if (strand.phase === "retract" || this.isBent(strand)) continue;
+      const hit = measure(strand);
+      if (hit.distance < bestDistance) {
+        best = { strand, p: hit.p, point: hit.point };
+        bestDistance = hit.distance;
+      }
     }
-    this.geometry.centreline(this.shape(), this.targets);
-    for (let i = 0; i < this.targets.length; i++) this.previousTargets[i] = this.targets[i];
-    this.phase = "held";
-    this.showCursor(null);
-    this.visual.enabled = true;
-    this.pickMaterial(position);
-    this.thickness = this.feel.thickness;
+    return best;
   }
 
-  private get feel(): MaterialFeel {
-    return MATERIAL_FEEL[this.anchorMaterial];
+  private isBent(strand: TaffyStrand): boolean {
+    return this.allStates().some(s => s.bending === strand);
   }
 
-  private pickMaterial(position: vec3): void {
-    const serial = ++this.grabSerial;
+  private allStates(): HandState[] {
+    return this.mouse ? [this.mouse, ...this.hands] : this.hands;
+  }
+
+  // Pinching near a connected end picks that end up again; anywhere else pulls the string to pluck it.
+  private takeString(state: HandState, strand: TaffyStrand, p: number, point: vec3): void {
+    const heldElsewhere = this.allStates().some(s => s.holding === strand);
+    if (strand.phase === "attached" && !heldElsewhere && (p < 0.12 || p > 0.88)) {
+      strand.detach(p < 0.12);
+      state.holding = strand;
+      return;
+    }
+    strand.beginBend(p, point);
+    state.bending = strand;
+  }
+
+  private startStrand(state: HandState, position: vec3, normal: vec3): void {
+    const appearance = this.appearance(position, normal);
+    const start: StrandEnd = { position, normal: normal.normalize(), patch: appearance.patch };
+    const strand = new TaffyStrand(this.getSceneObject(), this.baseMaterial, this, start, appearance.texture);
+    this.applyMaterial(strand, position, appearance);
+    this.strands.push(strand);
+    const c = appearance.color;
+    print(`[TaffyPull] New string: surface colour ${c ? `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)}` : "none"}, `
+      + `texture ${appearance.patch ? "yes" : "no"}`);
+    state.holding = strand;
+    this.showCursor(state, null);
+
+    const playable = this.strands.filter(s => s.phase !== "retract");
+    if (playable.length > this.maxStrings) {
+      const oldest = playable.find(s => s.phase === "attached" && !this.isBent(s));
+      if (oldest) oldest.retract(this.cameraPosition());
+    }
+  }
+
+  private connect(state: HandState, hit: SurfacePoint): void {
+    const strand = state.holding!;
+    state.holding = null;
+    const appearance = this.appearance(hit.position, hit.normal);
+    strand.attach({ position: hit.position, normal: hit.normal, patch: appearance.patch }, appearance.texture);
+    strand.pluck(0.5, 0.8 * strand.feel.amplitude, strand.sideToward(vec3.up()));
+    this.playPluck(strand, 0.5, 0.45);
+    this.showCursor(state, null);
+  }
+
+  private letGo(state: HandState): void {
+    const strand = state.holding!;
+    state.holding = null;
+    const length = strand.length;
+    strand.retract(this.cameraPosition());
+    // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
+    const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
+    this.playNote(strand, frequency, Math.min(1, 0.35 + 0.65 * Math.min(1, length / this.maxPullCm)));
+  }
+
+  private finishBend(state: HandState, amplitude: number): void {
+    const strand = state.bending!;
+    state.bending = null;
+    this.playPluck(strand, strand.lastPluckP, Math.min(1, 0.3 + amplitude / 6));
+  }
+
+  private dropEverything(state: HandState): void {
+    if (state.holding) this.letGo(state);
+    if (state.bending) this.finishBend(state, state.bending.endBend());
+  }
+
+  // Pitch follows the length from the first surface to the plucked point, like stopping a
+  // string there: short segments near the surface ring high, far along the string ring low.
+  private playPluck(strand: TaffyStrand, p: number, velocity: number): void {
+    const segment = Math.max(2, p * strand.length);
+    const frequency = Math.max(80, Math.min(1500, this.referenceHz * (20 / segment)));
+    print(`[TaffyPull] Pluck ${segment.toFixed(1)} cm from the surface: ${frequency.toFixed(0)} Hz, ${strand.material}`);
+    this.playNote(strand, frequency, velocity);
+  }
+
+  private playNote(strand: TaffyStrand, frequency: number, velocity: number): void {
+    if (!this.synth) return;
+    this.synth.triggerNote(frequency, velocity, strand.material, false, false);
+  }
+
+  // ---------- Surface appearance ----------
+
+  private prefetch(position: vec3, normal: vec3): void {
+    if (!this.detector) return;
+    this.detector.prefetchAppearance(position, normal);
+    this.detector.detect(position);
+  }
+
+  private appearance(position: vec3, normal: vec3): SurfaceAppearance {
+    if (!this.detector) return { texture: null, patch: null, color: null };
+    return this.detector.appearanceAt(position, normal);
+  }
+
+  private applyMaterial(strand: TaffyStrand, position: vec3, appearance: SurfaceAppearance): void {
     const known = this.detector?.materialNear(position) ?? null;
-    this.anchorMaterial = known ?? this.material;
-    this.materialDetected = known !== null;
+    strand.setMaterial(known ?? this.material, known !== null, true);
+    const sampled = appearance.color;
+    const refresh = () => {
+      if (!this.colorByMaterial) strand.color = new vec3(this.color.x, this.color.y, this.color.z);
+      else if (sampled) strand.color = this.toLight(sampled);
+      else if (strand.materialDetected) strand.color = MATERIAL_TINTS[strand.material];
+      else strand.color = new vec3(this.color.x, this.color.y, this.color.z);
+    };
+    refresh();
     if (known || !this.detector) return;
     this.detector.detect(position, material => {
-      if (serial !== this.grabSerial) return;
-      this.anchorMaterial = material;
-      this.materialDetected = true;
+      if (strand.phase === "gone") return;
+      strand.setMaterial(material, true, false);
+      refresh();
     });
   }
 
-  private hold(target: vec3): void {
-    this.tipTarget = target;
-    if (target.distance(this.anchor) > this.snapPullCm) this.release();
+  // The display is additive, so a surface colour has to become a light of the same hue to show.
+  private toLight(color: vec3): vec3 {
+    const peak = Math.max(color.x, color.y, color.z);
+    if (peak < 0.04) return new vec3(0.85, 0.9, 1.0);
+    const full = color.uniformScale(1 / peak);
+    const grey = (full.x + full.y + full.z) / 3;
+    const saturated = vec3.lerp(new vec3(grey, grey, grey), full, 1.25);
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    return vec3.lerp(new vec3(1, 1, 1), new vec3(clamp(saturated.x), clamp(saturated.y), clamp(saturated.z)), 0.85);
   }
 
-  private release(): void {
-    if (this.phase !== "held") return;
-    const length = this.tip.distance(this.anchor);
-    const stretch = Math.min(1, length / this.maxPullCm);
-    this.phase = "release";
-    this.releasedAt = getTime();
-    this.twangAmplitude = Math.min(3.5, 0.6 + length * 0.07) * this.feel.amplitude;
-    this.energy = 1.6;
-
-    const axis = this.tip.sub(this.anchor);
-    const toCamera = this.cameraObject.getTransform().getWorldPosition().sub(this.anchor);
-    const side = axis.cross(toCamera);
-    this.twangSide = side.lengthSquared > 1e-6 ? side.normalize() : this.normal.cross(vec3.right()).normalize();
-
-    if (this.synth) {
-      // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
-      const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
-      const velocity = Math.min(1, 0.35 + 0.65 * stretch);
-      this.synth.triggerNote(frequency, velocity, this.anchorMaterial, false, false);
-    }
-  }
+  // ---------- Frame ----------
 
   private update(dt: number): void {
-    if (!this.editor) this.updateHand();
-    if (this.phase === "idle" || dt <= 0) return;
-    const step = Math.min(dt, 1 / 30);
-
-    if (this.phase === "held") {
-      this.tipVelocity = this.tipTarget.sub(this.tip).uniformScale(1 / step);
-      this.tip = this.tipTarget;
-      this.energy = 0.8 + 0.5 * Math.min(1, this.tip.distance(this.anchor) / this.maxPullCm);
-    } else {
-      this.springTipHome(step);
-      // Ringing materials keep glowing longer.
-      this.energy = Math.max(0.5, this.energy - step * 0.47 * this.feel.decay);
-      if (this.tip.distance(this.anchor) < 0.3 && this.tipVelocity.length < 3) {
-        this.phase = "idle";
-        this.visual.enabled = false;
-        return;
+    if (!this.editor) for (const state of this.hands) this.updateHand(state, dt);
+    if (dt <= 0) return;
+    for (let i = this.strands.length - 1; i >= 0; i--) {
+      const strand = this.strands[i];
+      if (!strand.update(dt)) {
+        strand.destroy();
+        this.strands.splice(i, 1);
+        for (const state of this.allStates()) {
+          const touching = state.touching.indexOf(strand);
+          if (touching >= 0) state.touching.splice(touching, 1);
+        }
       }
     }
-
-    // Ease thickness so a late detection result doesn't pop the shape.
-    this.thickness += (this.feel.thickness - this.thickness) * Math.min(1, step * 6);
-    const shape = this.shape();
-    this.geometry.centreline(shape, this.targets);
-    this.updateCentres(step);
-    this.geometry.update(shape, this.centres);
-    const tint = this.colorByMaterial && this.materialDetected
-      ? MATERIAL_TINTS[this.anchorMaterial]
-      : new vec3(this.color.x, this.color.y, this.color.z);
-    this.visual.mainPassOverrides.baseColor = new vec4(tint.x, tint.y, tint.z, this.energy);
   }
 
-  private springTipHome(step: number): void {
-    const offset = this.tip.sub(this.anchor);
-    const feel = this.feel;
-    const accel = offset.uniformScale(-this.springStiffness * feel.stiffness)
-      .sub(this.tipVelocity.uniformScale(this.springDamping * feel.damping));
-    this.tipVelocity = this.tipVelocity.add(accel.uniformScale(step));
-    this.tip = this.tip.add(this.tipVelocity.uniformScale(step));
-
-    // Bounce off the surface instead of sinking through it.
-    const height = this.tip.sub(this.anchor).dot(this.normal);
-    if (height < 0) {
-      this.tip = this.tip.sub(this.normal.uniformScale(height));
-      const into = this.tipVelocity.dot(this.normal);
-      if (into < 0) this.tipVelocity = this.tipVelocity.sub(this.normal.uniformScale(into * 1.5));
-    }
+  private cameraPosition(): vec3 {
+    return this.cameraObject.getTransform().getWorldPosition();
   }
 
-  // Each ring trails its rest position on a damped spring, pinned at the surface (and at the
-  // hand while held), plus a decaying standing-wave twang after release.
-  private updateCentres(step: number): void {
-    const held = this.phase === "held";
-    const sinceRelease = getTime() - this.releasedAt;
-    const feel = this.feel;
-    const twang = held ? 0 : this.twangAmplitude * Math.exp(-sinceRelease * feel.decay)
-      * Math.sin(sinceRelease * this.twangHz * feel.twangHz * Math.PI * 2);
-    const stiffness = 90 * feel.stiffness;
-    const damping = 11 * feel.damping;
-    const lag = Math.min(0.9, this.lag * feel.lag);
-
-    for (let i = 0; i < this.targets.length; i++) {
-      const t = this.geometry.ringT[i];
-      const pin = held ? Math.sin(Math.PI * t) : Math.pow(t, 0.8);
-      const moved = this.targets[i].sub(this.previousTargets[i]);
-      this.previousTargets[i] = this.targets[i];
-
-      let offset = this.offsets[i].sub(moved.uniformScale(lag));
-      let velocity = this.offsetVelocities[i];
-      const accel = offset.uniformScale(-stiffness).sub(velocity.uniformScale(damping));
-      velocity = velocity.add(accel.uniformScale(step));
-      offset = offset.add(velocity.uniformScale(step));
-      this.offsets[i] = offset;
-      this.offsetVelocities[i] = velocity;
-
-      const wave = this.twangSide.uniformScale(twang * Math.sin(Math.PI * t));
-      this.centres[i] = this.targets[i].add(offset.uniformScale(pin)).add(wave);
-    }
-  }
-
-  private shape(): TaffyShape {
-    const length = this.tip.distance(this.anchor);
-    const stretch = Math.min(1, length / this.maxPullCm);
-    // Base radius grows in over the first few cm so the grab doesn't pop.
-    const grow = Math.min(1, length / 4);
-    return {
-      anchor: this.anchor,
-      normal: this.normal,
-      tip: this.tip,
-      baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * this.thickness * grow * (1 - 0.3 * stretch)),
-      tipRadius: this.tipRadiusCm * this.thickness,
-      coneLength: this.coneLengthCm,
-      stretch
-    };
-  }
-
-  private showCursor(position: vec3 | null): void {
-    if (!this.cursor) return;
-    this.cursor.enabled = position !== null;
-    if (position) this.cursor.getTransform().setWorldPosition(position);
+  private showCursor(state: HandState, position: vec3 | null): void {
+    if (!state.cursor) return;
+    state.cursor.enabled = position !== null;
+    if (position) state.cursor.getTransform().setWorldPosition(position);
   }
 }

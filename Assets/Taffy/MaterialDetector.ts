@@ -4,17 +4,30 @@ import {
   AvaliableApiTypes, RemoteServiceGatewayCredentials
 } from "RemoteServiceGateway.lspkg/RemoteServiceGatewayCredentials";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
+import type { SurfacePatch } from "./TaffyGeometry";
 
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
 type CacheEntry = { position: vec3; material: MaterialPreset };
 type Pending = { position: vec3; callbacks: ((material: MaterialPreset) => void)[] };
 
-// Classifies the real surface at a world point from one camera frame, once per spot.
+// A frozen camera frame plus where the surface around a point sits in it.
+export type SurfaceAppearance = { texture: Texture | null; patch: SurfacePatch | null; color: vec3 | null };
+type AppearanceEntry = { position: vec3; at: number; appearance: SurfaceAppearance };
+
+const PATCH_PROBE_CM = 4;
+const SAMPLE_INTERVAL_SEC = 0.4;
+const APPEARANCE_REUSE_CM = 6;
+const APPEARANCE_MAX_AGE_SEC = 20;
+const COLOR_WINDOW_PX = 9;
+const NO_APPEARANCE: SurfaceAppearance = { texture: null, patch: null, color: null };
+
+// Samples how the real surface looks at a world point from the camera (on device, no network),
+// and optionally classifies its material with Gemini once per spot when a Google token is set.
 @component
 export class MaterialDetector extends BaseScriptComponent {
   @input cameraObject!: SceneObject;
   @input model: string = "gemini-2.5-flash";
-  @input @hint("Smaller side of the camera frame sent to the model, in pixels") imageSize: number = 384;
+  @input @hint("Smaller side of the camera frame, in pixels") imageSize: number = 384;
   @input @hint("Points closer than this reuse an earlier answer") cacheRadiusCm: number = 12;
 
   private cameraTexture: Texture | null = null;
@@ -22,7 +35,10 @@ export class MaterialDetector extends BaseScriptComponent {
   private pending: Pending | null = null;
   private encodeRequested = false;
   private readonly cache: CacheEntry[] = [];
+  private readonly appearances: AppearanceEntry[] = [];
+  private lastSampleAt = -Infinity;
   private ready = false;
+  private classifying = false;
 
   onAwake(): void {
     // Camera requests can't be created during onAwake.
@@ -53,7 +69,7 @@ export class MaterialDetector extends BaseScriptComponent {
       callback?.(known);
       return;
     }
-    if (!this.ready) return;
+    if (!this.classifying) return;
     if (this.pending) {
       if (this.pending.position.distance(position) < this.cacheRadiusCm && callback) {
         this.pending.callbacks.push(callback);
@@ -64,12 +80,85 @@ export class MaterialDetector extends BaseScriptComponent {
     this.encodeRequested = true;
   }
 
-  private start(): void {
-    const token = RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.Google);
-    if (!token || token.startsWith("[")) {
-      print("[MaterialDetector] No Google token in RemoteServiceGatewayCredentials; detection is off.");
-      return;
+  // Throttled hover sampling, so the frame is frozen before the hand covers the surface.
+  prefetchAppearance(position: vec3, normal: vec3): void {
+    if (this.cachedAppearance(position)) return;
+    if (getTime() - this.lastSampleAt < SAMPLE_INTERVAL_SEC) return;
+    this.sampleAppearance(position, normal);
+  }
+
+  // Must be called from an UpdateEvent: copying the camera texture fails inside camera callbacks.
+  appearanceAt(position: vec3, normal: vec3): SurfaceAppearance {
+    return this.cachedAppearance(position) ?? this.sampleAppearance(position, normal);
+  }
+
+  private cachedAppearance(position: vec3): SurfaceAppearance | null {
+    const now = getTime();
+    for (let i = this.appearances.length - 1; i >= 0; i--) {
+      const entry = this.appearances[i];
+      if (now - entry.at > APPEARANCE_MAX_AGE_SEC) continue;
+      if (entry.position.distance(position) < APPEARANCE_REUSE_CM) return entry.appearance;
     }
+    return null;
+  }
+
+  private sampleAppearance(position: vec3, normal: vec3): SurfaceAppearance {
+    this.lastSampleAt = getTime();
+    if (!this.cameraTexture || !this.deviceCamera) return NO_APPEARANCE;
+    const centre = this.imagePoint(position);
+    if (!centre) return NO_APPEARANCE;
+
+    let frozen: Texture;
+    try {
+      frozen = ProceduralTextureProvider.createFromTexture(this.cameraTexture);
+    } catch (error) {
+      print(`[MaterialDetector] Could not freeze the camera frame: ${error}`);
+      return NO_APPEARANCE;
+    }
+
+    const n = normal.normalize();
+    const reference = Math.abs(n.y) < 0.9 ? vec3.up() : vec3.right();
+    const e1 = n.cross(reference).normalize();
+    const e2 = n.cross(e1);
+    const toUV = (p: vec2) => new vec2(p.x, 1 - p.y);
+    const c = toUV(centre);
+    const p1 = this.imagePoint(position.add(e1.uniformScale(PATCH_PROBE_CM)));
+    const p2 = this.imagePoint(position.add(e2.uniformScale(PATCH_PROBE_CM)));
+    const patch: SurfacePatch | null = p1 && p2 ? {
+      centre: c, e1, e2,
+      a1: toUV(p1).sub(c).uniformScale(1 / PATCH_PROBE_CM),
+      a2: toUV(p2).sub(c).uniformScale(1 / PATCH_PROBE_CM)
+    } : null;
+
+    const appearance: SurfaceAppearance = { texture: frozen, patch, color: this.averageColor(frozen, c) };
+    this.appearances.push({ position, at: getTime(), appearance });
+    if (this.appearances.length > 12) this.appearances.shift();
+    return appearance;
+  }
+
+  private averageColor(texture: Texture, uv: vec2): vec3 | null {
+    try {
+      const provider = texture.control as ProceduralTextureProvider;
+      const width = texture.getWidth();
+      const height = texture.getHeight();
+      const size = Math.min(COLOR_WINDOW_PX, width, height);
+      const x = Math.max(0, Math.min(width - size, Math.round(uv.x * width - size / 2)));
+      const y = Math.max(0, Math.min(height - size, Math.round(uv.y * height - size / 2)));
+      const data = new Uint8Array(size * size * 4);
+      provider.getPixels(x, y, size, size, data);
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i]; g += data[i + 1]; b += data[i + 2];
+      }
+      const count = size * size * 255;
+      return new vec3(r / count, g / count, b / count);
+    } catch (error) {
+      print(`[MaterialDetector] Could not read surface colour: ${error}`);
+      return null;
+    }
+  }
+
+  private start(): void {
     try {
       const cameraModule = require("LensStudio:CameraModule") as CameraModule;
       const request = CameraModule.createCameraRequest();
@@ -80,10 +169,13 @@ export class MaterialDetector extends BaseScriptComponent {
       const provider = this.cameraTexture.control as CameraTextureProvider;
       provider.onNewFrame.add(() => this.onFrame());
       this.ready = true;
-      print("[MaterialDetector] Ready");
     } catch (error) {
       print(`[MaterialDetector] Camera unavailable: ${error}`);
+      return;
     }
+    const token = RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.Google);
+    this.classifying = !!token && !token.startsWith("[");
+    print(`[MaterialDetector] Ready (surface sampling on, Gemini ${this.classifying ? "on" : "off: no Google token"})`);
   }
 
   private onFrame(): void {

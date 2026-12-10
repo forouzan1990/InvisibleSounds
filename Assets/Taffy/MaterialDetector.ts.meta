@@ -52,5 +52,5 @@
   InputLines:
     - // @input SceneObject cameraObject
     - '// @input string model = "gemini-2.5-flash"'
-    - '// @input float imageSize = 384 {"hint":"Smaller side of the camera frame sent to the model, in pixels"}'
+    - '// @input float imageSize = 384 {"hint":"Smaller side of the camera frame, in pixels"}'
     - '// @input float cacheRadiusCm = 12 {"hint":"Points closer than this reuse an earlier answer"}'
