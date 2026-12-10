@@ -14,6 +14,18 @@ const HIT_FRESH_SEC = 0.3;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
+// Multipliers on the inspector tuning; decay is the twang's exponential rate per second.
+type MaterialFeel = {
+  twangHz: number; decay: number; amplitude: number;
+  stiffness: number; damping: number; lag: number; thickness: number;
+};
+const MATERIAL_FEEL: Record<MaterialPreset, MaterialFeel> = {
+  WOOD: { twangHz: 1, decay: 3.2, amplitude: 1, stiffness: 1, damping: 1, lag: 1, thickness: 1 },
+  GLASS: { twangHz: 1.6, decay: 2, amplitude: 0.7, stiffness: 1.3, damping: 0.8, lag: 0.6, thickness: 0.8 },
+  METAL: { twangHz: 2, decay: 1.2, amplitude: 0.6, stiffness: 1.6, damping: 0.6, lag: 0.4, thickness: 0.7 },
+  FABRIC: { twangHz: 0.45, decay: 7, amplitude: 1.5, stiffness: 0.5, damping: 1.6, lag: 1.6, thickness: 1.3 },
+  PLASTIC: { twangHz: 1.2, decay: 4.5, amplitude: 0.9, stiffness: 1.1, damping: 1.1, lag: 0.9, thickness: 1 }
+};
 const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
   WOOD: new vec3(1.0, 0.62, 0.25),
   GLASS: new vec3(0.55, 0.9, 1.0),
@@ -85,6 +97,7 @@ export class TaffyPull extends BaseScriptComponent {
   private anchorMaterial: MaterialPreset = "WOOD";
   private materialDetected = false;
   private grabSerial = 0;
+  private thickness = 1;
 
   private hand: TrackedHand | null = null;
   private wasPinching = false;
@@ -279,6 +292,11 @@ export class TaffyPull extends BaseScriptComponent {
     this.showCursor(null);
     this.visual.enabled = true;
     this.pickMaterial(position);
+    this.thickness = this.feel.thickness;
+  }
+
+  private get feel(): MaterialFeel {
+    return MATERIAL_FEEL[this.anchorMaterial];
   }
 
   private pickMaterial(position: vec3): void {
@@ -305,7 +323,7 @@ export class TaffyPull extends BaseScriptComponent {
     const stretch = Math.min(1, length / this.maxPullCm);
     this.phase = "release";
     this.releasedAt = getTime();
-    this.twangAmplitude = Math.min(3.5, 0.6 + length * 0.07);
+    this.twangAmplitude = Math.min(3.5, 0.6 + length * 0.07) * this.feel.amplitude;
     this.energy = 1.6;
 
     const axis = this.tip.sub(this.anchor);
@@ -332,7 +350,8 @@ export class TaffyPull extends BaseScriptComponent {
       this.energy = 0.8 + 0.5 * Math.min(1, this.tip.distance(this.anchor) / this.maxPullCm);
     } else {
       this.springTipHome(step);
-      this.energy = Math.max(0.5, this.energy - step * 1.5);
+      // Ringing materials keep glowing longer.
+      this.energy = Math.max(0.5, this.energy - step * 0.47 * this.feel.decay);
       if (this.tip.distance(this.anchor) < 0.3 && this.tipVelocity.length < 3) {
         this.phase = "idle";
         this.visual.enabled = false;
@@ -340,6 +359,8 @@ export class TaffyPull extends BaseScriptComponent {
       }
     }
 
+    // Ease thickness so a late detection result doesn't pop the shape.
+    this.thickness += (this.feel.thickness - this.thickness) * Math.min(1, step * 6);
     const shape = this.shape();
     this.geometry.centreline(shape, this.targets);
     this.updateCentres(step);
@@ -352,7 +373,9 @@ export class TaffyPull extends BaseScriptComponent {
 
   private springTipHome(step: number): void {
     const offset = this.tip.sub(this.anchor);
-    const accel = offset.uniformScale(-this.springStiffness).sub(this.tipVelocity.uniformScale(this.springDamping));
+    const feel = this.feel;
+    const accel = offset.uniformScale(-this.springStiffness * feel.stiffness)
+      .sub(this.tipVelocity.uniformScale(this.springDamping * feel.damping));
     this.tipVelocity = this.tipVelocity.add(accel.uniformScale(step));
     this.tip = this.tip.add(this.tipVelocity.uniformScale(step));
 
@@ -370,10 +393,12 @@ export class TaffyPull extends BaseScriptComponent {
   private updateCentres(step: number): void {
     const held = this.phase === "held";
     const sinceRelease = getTime() - this.releasedAt;
-    const twang = held ? 0 : this.twangAmplitude * Math.exp(-sinceRelease * 3.2)
-      * Math.sin(sinceRelease * this.twangHz * Math.PI * 2);
-    const stiffness = 90;
-    const damping = 11;
+    const feel = this.feel;
+    const twang = held ? 0 : this.twangAmplitude * Math.exp(-sinceRelease * feel.decay)
+      * Math.sin(sinceRelease * this.twangHz * feel.twangHz * Math.PI * 2);
+    const stiffness = 90 * feel.stiffness;
+    const damping = 11 * feel.damping;
+    const lag = Math.min(0.9, this.lag * feel.lag);
 
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.geometry.ringT[i];
@@ -381,7 +406,7 @@ export class TaffyPull extends BaseScriptComponent {
       const moved = this.targets[i].sub(this.previousTargets[i]);
       this.previousTargets[i] = this.targets[i];
 
-      let offset = this.offsets[i].sub(moved.uniformScale(this.lag));
+      let offset = this.offsets[i].sub(moved.uniformScale(lag));
       let velocity = this.offsetVelocities[i];
       const accel = offset.uniformScale(-stiffness).sub(velocity.uniformScale(damping));
       velocity = velocity.add(accel.uniformScale(step));
@@ -403,8 +428,8 @@ export class TaffyPull extends BaseScriptComponent {
       anchor: this.anchor,
       normal: this.normal,
       tip: this.tip,
-      baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * grow * (1 - 0.3 * stretch)),
-      tipRadius: this.tipRadiusCm,
+      baseRadius: Math.max(this.tipRadiusCm, this.baseRadiusCm * this.thickness * grow * (1 - 0.3 * stretch)),
+      tipRadius: this.tipRadiusCm * this.thickness,
       coneLength: this.coneLengthCm,
       stretch
     };
