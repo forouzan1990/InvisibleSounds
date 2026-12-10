@@ -1,9 +1,16 @@
 // Fixed-topology tube that is reshaped in place every frame: a soft skirt on the surface,
 // a short concave flare, then a thin string out to the pinch tip or to a second surface.
 
-// Maps a rest-space offset on the surface (cm) to UVs in a frozen camera image:
-// uv = centre + a1 * dot(offset, e1) + a2 * dot(offset, e2).
-export type SurfacePatch = { centre: vec2; e1: vec3; e2: vec3; a1: vec2; a2: vec2 };
+// Maps rest positions on the surface to UVs in a frozen camera image.
+// Prefer uvAt(world) for perspective-correct sampling; a1/a2 are a flat fallback.
+export type SurfacePatch = {
+  centre: vec2;
+  e1: vec3;
+  e2: vec3;
+  a1: vec2;
+  a2: vec2;
+  uvAt?: (world: vec3) => vec2 | null;
+};
 
 export type StrandEnd = { position: vec3; normal: vec3; patch: SurfacePatch | null };
 
@@ -158,6 +165,16 @@ export class TaffyGeometry {
     }
     let inPlane = radial.sub(surface.normal.uniformScale(radial.dot(surface.normal)));
     inPlane = inPlane.lengthSquared < 0.04 ? patch.e1 : inPlane.normalize();
+    const rest = surface.position.add(inPlane.uniformScale(restRadius));
+    // Project the real rest point through the camera pose from the freeze — flat a1/a2
+    // drifts onto nearby walls once the cone is more than a couple of centimetres wide.
+    if (patch.uvAt) {
+      const uv = patch.uvAt(rest);
+      if (uv) {
+        v[8] = uv.x; v[9] = uv.y;
+        return;
+      }
+    }
     const x = inPlane.dot(patch.e1) * restRadius;
     const y = inPlane.dot(patch.e2) * restRadius;
     v[8] = patch.centre.x + patch.a1.x * x + patch.a2.x * y;

@@ -146,6 +146,8 @@ export class TaffyRipple {
         let uv: vec2 | null = null;
         if (useLive) {
           uv = this.view.uvAt(rest);
+        } else if (this.patch?.uvAt) {
+          uv = this.patch.uvAt(rest);
         } else if (this.patch) {
           uv = new vec2(
             this.patch.centre.x + this.patch.a1.x * x + this.patch.a2.x * y,

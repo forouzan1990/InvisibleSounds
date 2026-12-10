@@ -15,9 +15,11 @@ export type SurfaceAppearance = { texture: Texture | null; patch: SurfacePatch |
 type AppearanceEntry = { position: vec3; at: number; appearance: SurfaceAppearance };
 
 const PATCH_PROBE_CM = 4;
-const SAMPLE_INTERVAL_SEC = 0.4;
-const APPEARANCE_REUSE_CM = 6;
-const APPEARANCE_MAX_AGE_SEC = 20;
+const SAMPLE_INTERVAL_SEC = 0.35;
+// Only reuse a frozen frame when the pinch is almost on the same spot — a wider reuse
+// pulled wall/nearby texture onto the cone base.
+const APPEARANCE_REUSE_CM = 2;
+const APPEARANCE_MAX_AGE_SEC = 3;
 const COLOR_WINDOW_PX = 9;
 const NO_APPEARANCE: SurfaceAppearance = { texture: null, patch: null, color: null };
 
@@ -27,7 +29,7 @@ const NO_APPEARANCE: SurfaceAppearance = { texture: null, patch: null, color: nu
 export class MaterialDetector extends BaseScriptComponent {
   @input cameraObject!: SceneObject;
   @input model: string = "gemini-2.5-flash";
-  @input @hint("Smaller side of the camera frame, in pixels") imageSize: number = 384;
+  @input @hint("Smaller side of the camera frame, in pixels") imageSize: number = 512;
   @input @hint("Points closer than this reuse an earlier answer") cacheRadiusCm: number = 12;
 
   private cameraTexture: Texture | null = null;
@@ -132,19 +134,38 @@ export class MaterialDetector extends BaseScriptComponent {
       return NO_APPEARANCE;
     }
 
+    // Freeze the device-reference view used for this frame so later cone UVs stay
+    // locked to the exact surface pixels, including perspective.
+    const src = this.cameraObject.getTransform().getInvertedWorldTransform();
+    const frozenView = mat4.fromColumns(src.column0, src.column1, src.column2, src.column3);
+    const deviceCamera = this.deviceCamera;
+    const projectFrozen = (world: vec3): vec2 | null => {
+      let point = deviceCamera.project(frozenView.multiplyPoint(world));
+      if (point.x > 1.5 || point.y > 1.5) {
+        const resolution = deviceCamera.resolution;
+        point = new vec2(point.x / resolution.x, point.y / resolution.y);
+      }
+      const inside = point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+      return inside ? point : null;
+    };
+
     const n = normal.normalize();
     const reference = Math.abs(n.y) < 0.9 ? vec3.up() : vec3.right();
     const e1 = n.cross(reference).normalize();
     const e2 = n.cross(e1);
     const toUV = (p: vec2) => new vec2(p.x, 1 - p.y);
     const c = toUV(centre);
-    const p1 = this.imagePoint(position.add(e1.uniformScale(PATCH_PROBE_CM)));
-    const p2 = this.imagePoint(position.add(e2.uniformScale(PATCH_PROBE_CM)));
-    const patch: SurfacePatch | null = p1 && p2 ? {
+    const p1 = projectFrozen(position.add(e1.uniformScale(PATCH_PROBE_CM)));
+    const p2 = projectFrozen(position.add(e2.uniformScale(PATCH_PROBE_CM)));
+    const patch: SurfacePatch = {
       centre: c, e1, e2,
-      a1: toUV(p1).sub(c).uniformScale(1 / PATCH_PROBE_CM),
-      a2: toUV(p2).sub(c).uniformScale(1 / PATCH_PROBE_CM)
-    } : null;
+      a1: p1 ? toUV(p1).sub(c).uniformScale(1 / PATCH_PROBE_CM) : new vec2(0, 0),
+      a2: p2 ? toUV(p2).sub(c).uniformScale(1 / PATCH_PROBE_CM) : new vec2(0, 0),
+      uvAt: (world) => {
+        const point = projectFrozen(world);
+        return point ? toUV(point) : null;
+      }
+    };
 
     const appearance: SurfaceAppearance = { texture: frozen, patch, color: this.averageColor(frozen, c) };
     this.appearances.push({ position, at: getTime(), appearance });
