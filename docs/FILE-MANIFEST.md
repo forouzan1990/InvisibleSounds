@@ -1,33 +1,22 @@
-<!-- Recovered verbatim from "Invisible Sound Guide.pdf", pages 85-87. Hard line wraps removed; wording unchanged. -->
-# File Manifest & Scene Hierarchy Contract
+# Project file manifest
 
-## 1. Existing Core Modules (DO NOT REWRITE LOGIC)
+Open `InvisibleSound.esproj` with the adjacent `Assets` and `Packages` directories intact. Lens Studio resolves scene, script, and asset references through their matching `.meta` files.
 
-- `Assets/Scripts/ModalSynthEngine.ts`
-  - Inputs: `audioOutputAsset: AudioTrackAsset`, `audioComponent: AudioComponent`
-  - Key Methods: `triggerNote(rawFreq, velocity, material, isPercussive, recordToLoop)`, `toggleLoopRecording()`, `cycleScaleMood()`, `clearAllLoops()`, `getActiveVoiceCount()`
-- `Assets/Scripts/TensionBridgeController.ts`
-  - Inputs: `baseTension`, `betaStiffening`, `maxStrain`, `latchRadius`, `harmonicSnapAlpha`, `couplingEfficiency`
-  - Key Methods: `setAudioDelegate(delegate)`, `registerAnchor(node)`, `findDockCandidate(...)`, `tryLatchBridge(...)`, `notifyObjectPoked(...)`, `evaluateFingerPluck(...)`
-- `Assets/Scripts/BridgeVisualizer.ts`
-  - Inputs: `bridgeController`, `anchorNodePrefab`, `strandSegmentPrefab`, `pulseBeadPrefab`
-  - Key Methods: `setPinchProximityPosition(worldPos)`, `setDragPreview(active, sourceAnchorId, handWorldPos)`
+| Path | Contents |
+|---|---|
+| `InvisibleSound.esproj`, `Assets/Scene.scene` | SPECS project manifest and saved scene |
+| `Assets/Scripts/` | Seven TypeScript modules and their metadata |
+| `Assets/Audio/` | `ProceduralAudioOutput` and its metadata |
+| `Assets/Prefabs/`, `Assets/Meshes/`, `Assets/Materials/`, `Assets/Render/` | Anchor, strand and pulse prefabs, meshes, emissive materials, shaders, and render assets |
+| `Packages/` | InteractionKit, UIKit, Motion, and Icons native packages with metadata |
+| `tsconfig.json`, `jsconfig.json` | Project scripting configuration |
+| `docs/` | Current handoff, audio and visual references, P9 test status, and recovered design material |
+| `recovered/`, `prompts/` | Historical code and recovery prompts |
 
-## 2. Modules to Scaffold via CLAD MCP
+## Saved scene
 
-- `Assets/Scripts/SpatialHandRouter.ts`
-  - Connects SIK 4.0+ hand tracking (left/right pinch & index tip) + World Query / Surface Anchor placement to `TensionBridgeController` and `BridgeVisualizer`.
-  - Handles the **3-Second Affordance Lifecycle** (`Scan` -> `PinchProximity` -> `DragPreview` -> `Latch/Poke` -> `PalmUpMicroMenu`).
-  - Palm-Up Menu activates only when non-dominant palm normal dot product with HMD forward/down vector exceeds `0.75`, revealing 3 orbs (`LoopToggle`, `ScaleMood`, `ClearAll`).
-- `Assets/Scripts/AcousticEnsembleBootstrap.ts`
-  - Single entry point attached to root `AcousticEnsembleRoot`.
-  - Implements `ModalAudioDelegate` to bridge `TensionBridgeController` callbacks directly into `ModalSynthEngine.triggerNote(...)`.
-  - Spawns initial demo anchors (e.g., `Table_Wood` and `Glass_Cup`) in Preview/LEAF mode when physical world mesh is unavailable.
+- **Camera Object** has world device tracking. **Lighting**, **ThemeManager**, and **InteractionKit** retain the project setup.
+- **AcousticEnsembleRoot** hosts `AcousticEnsembleBootstrap`. **ModalAudioEngine** pairs `ModalSynthEngine` with the procedural track's audio component. **BridgeSystem** binds the controller and visualizer to the reusable prefabs. **HandInteractionSystem** binds the native hand router and the editor adapter. **PalmMicroMenu** supplies the authored Loop, Mood, and Clear orbs. The Anchors orb and labels are created by the router at runtime.
+- The bootstrap creates demo anchors when enabled. Surface placement registers session-local anchors with the same controller and visualizer. The visualizer preallocates its strand, fret marker, pulse, and recoil slots.
 
-## 3. Required Lens Studio Scene Hierarchy (Created via CLAD MCP)
-
-- `AcousticEnsembleRoot` (`AcousticEnsembleBootstrap`)
-  - `ModalAudioEngine` (`AudioComponent` + `ModalSynthEngine` wired to `ProceduralAudioOutput`)
-  - `BridgeSystem` (`TensionBridgeController` + `BridgeVisualizer` wired to `AnchorDotPrefab`, `StrandSegPrefab`, `PulseBeadPrefab`)
-  - `HandInteractionSystem` (`SpatialHandRouter`)
-  - `PalmMicroMenu` (3 child orb SceneObjects: `Orb_Loop`, `Orb_Mood`, `Orb_Clear`)
+Lens Studio regenerates `Cache` and `Support`. Local preferences, session settings, debug keys, logs, recovery archives, and verification probes are excluded by the repository's packaging rules.

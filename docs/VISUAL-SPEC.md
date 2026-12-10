@@ -1,6 +1,16 @@
 <!-- Recovered verbatim from "Invisible Sound Guide.pdf", pages 93-95. Hard line wraps removed; wording unchanged.
      The 3-second onboarding strip was a wrapped ASCII diagram in the export; it is reflowed here into a table with the same cells. -->
-# Visual & Interaction Blueprint — "Invisible Sound" (SPECS / Lens Studio v5.25.1)
+# InvisibleSound visual reference
+
+## Current MVP
+
+- Cyan anchor dots respond to pinch proximity. A dotted guide leads to the amber dock ring. A latched strand changes color as it stretches and ripples when plucked.
+- The fret markers sit at 25%, 33.3%, and 50% of the strand. Looping anchors glow and show orbiting teal sparks.
+- Sympathetic sound follows the acoustic propagation delay. The amber bead has a separate visual travel duration of at least 350 ms, a fading trail, and a destination glow. Cutting or unhooking produces an amber recoil and a short procedural sound.
+- The labeled menu retains the original orb style. Desktop Preview shows it below the playing area. SPECS presents it near the non-dominant palm. Play controls are Loop, Mood, Clear, and Anchors. Placement and Workspace reuse the same orbs.
+- Surface placement shows a cursor for a fresh hit. Move and Remove highlight the target placed anchor. Workspace resets support an empty scene or the five demo anchors.
+
+The sections below preserve the pre-MVP visual blueprint. For the shipped control mapping, see the [README](../README.md).
 
 ## 1. Visual Language & Palette (Unlit Emissive, High Contrast on Real-World Pass-Through)
 

@@ -1,16 +1,26 @@
 // BridgeVisualizer.ts
 // Lens Studio v5.25.1 | Diegetic 3-Second Affordance & Tension Strand Visualizer
-import { AnchorNode, MAX_BRIDGES, TensionBridgeController } from "./TensionBridgeController";
+import {
+  AnchorNode, bridgeSagCm, bridgeTransverse, FRET_MARKS, MAX_BRIDGES, restingBridgePoint, TensionBridgeController
+} from "./TensionBridgeController";
 import type { BridgeLink, SympatheticPulse } from "./TensionBridgeController";
 
 const MIN_PULSE_TRAVEL_SECONDS = 0.35;
 const PULSE_TRAIL_SPACING_SECONDS = 0.042;
 const PULSE_GLOW_SECONDS = 0.14;
+const RECOIL_SECONDS = 0.28;
 
 interface DragPreviewState {
   active: boolean;
   sourceAnchorId: string;
   handWorldPos: vec3;
+}
+interface RecoilVisual {
+  launchedAt: number;
+  center: vec3;
+  ends: [vec3, vec3];
+  pieces: [SceneObject, SceneObject];
+  spark: SceneObject;
 }
 @component
 export class BridgeVisualizer extends BaseScriptComponent {
@@ -38,11 +48,16 @@ export class BridgeVisualizer extends BaseScriptComponent {
   // The torus lies in XZ. Rotate it into the camera's XY plane.
   private readonly dockRingRotation = quat.angleAxis(Math.PI * 0.5, vec3.right());
   private strandPool: SceneObject[][] = [];
+  private readonly fretMarkerPool: SceneObject[][] = [];
+  private readonly fretMarkerSize = new vec3(0.5, 0.5, 0.5);
+  private readonly activeFretMarkerSize = new vec3(0.68, 0.68, 0.68);
   private activeStrandCount: number = 0;
   private previewSegments: SceneObject[] = [];
   private beadPool: SceneObject[] = [];
   private activeBeadCount: number = 0;
   private readonly visiblePulses = new Map<BridgeLink, Set<SympatheticPulse>>();
+  private readonly recoils: RecoilVisual[] = [];
+  private nextRecoil = 0;
   private dragState: DragPreviewState = {
     active: false,
     sourceAnchorId: "",
@@ -82,12 +97,34 @@ export class BridgeVisualizer extends BaseScriptComponent {
     this.applyColorUniform(spark, this.COLOR_SWEET);
     this.loopSparks.set(id, spark);
   }
+  public unregisterAnchorVisual(id: string): void {
+    this.anchorVisuals.get(id)?.destroy();
+    this.loopSparks.get(id)?.destroy();
+    this.anchorVisuals.delete(id);
+    this.loopSparks.delete(id);
+  }
   public clearLoopPulseVisuals(): void {
     for (const pulses of this.visiblePulses.values()) {
       for (const pulse of pulses) {
         if (pulse.fromLoop) pulses.delete(pulse);
       }
     }
+  }
+  public playDisconnectionFeedback(bridge: BridgeLink, at: vec3): void {
+    const recoil = this.recoils[this.nextRecoil];
+    this.nextRecoil = (this.nextRecoil + 1) % this.recoils.length;
+    recoil.center = at;
+    recoil.ends[0] = bridge.anchorA.sceneObject.getTransform().getWorldPosition();
+    recoil.ends[1] = bridge.anchorB.sceneObject.getTransform().getWorldPosition();
+    recoil.launchedAt = getTime();
+  }
+  public clearDisconnectionFeedback(): void {
+    for (const recoil of this.recoils) this.hideRecoil(recoil);
+  }
+  private hideRecoil(recoil: RecoilVisual): void {
+    recoil.launchedAt = -1;
+    recoil.spark.enabled = false;
+    for (const piece of recoil.pieces) piece.enabled = false;
   }
   /**
    * Updated while user is actively pinching & dragging a strand from Object A.
@@ -118,6 +155,23 @@ export class BridgeVisualizer extends BaseScriptComponent {
         row.push(seg);
       }
       this.strandPool.push(row);
+      const markers = FRET_MARKS.map(() => {
+        const marker = this.pulseBeadPrefab.instantiate(this.getSceneObject());
+        marker.enabled = false;
+        this.applyColorUniform(marker, this.COLOR_SWEET);
+        return marker;
+      });
+      this.fretMarkerPool.push(markers);
+      const owner = this.getSceneObject();
+      const recoil: RecoilVisual = {
+        launchedAt: -1,
+        center: vec3.zero(),
+        ends: [vec3.zero(), vec3.zero()],
+        pieces: [this.strandSegmentPrefab.instantiate(owner), this.strandSegmentPrefab.instantiate(owner)],
+        spark: this.pulseBeadPrefab.instantiate(owner)
+      };
+      this.hideRecoil(recoil);
+      this.recoils.push(recoil);
     }
     // Pre-allocate 24 pulse/rhythm beads
     for (let p = 0; p < 24; p++) {
@@ -141,6 +195,45 @@ export class BridgeVisualizer extends BaseScriptComponent {
     this.updateDragGuideArc(dockCandidate);
     this.updateLatchedBridges();
     this.hideUnusedPoolItems();
+    this.updateRecoils();
+  }
+  private updateRecoils(): void {
+    const now = getTime();
+    for (const recoil of this.recoils) {
+      if (recoil.launchedAt < 0) continue;
+      const phase = Math.max(0, (now - recoil.launchedAt) / RECOIL_SECONDS);
+      if (phase >= 1) {
+        this.hideRecoil(recoil);
+        continue;
+      }
+      const travel = 1 - (1 - phase) ** 2;
+      const tint = new vec4(1, 0.56, 0.22, 1 - phase);
+      for (let i = 0; i < recoil.pieces.length; i++) {
+        const inner = vec3.lerp(recoil.center, recoil.ends[i], travel);
+        const outer = vec3.lerp(inner, recoil.ends[i], 0.52);
+        const direction = outer.sub(inner);
+        const length = direction.length;
+        const piece = recoil.pieces[i];
+        piece.enabled = length > 0.08;
+        if (!piece.enabled) continue;
+        const transform = piece.getTransform();
+        transform.setWorldPosition(inner.add(direction.uniformScale(0.5)));
+        const axis = direction.normalize();
+        transform.setWorldRotation(quat.lookAt(axis, Math.abs(axis.y) > 0.98 ? vec3.right() : vec3.up()));
+        const width = 0.35 * (1 - phase);
+        transform.setWorldScale(new vec3(width, width, length));
+        this.applyColorUniform(piece, tint);
+      }
+      recoil.spark.enabled = phase < 0.42;
+      if (recoil.spark.enabled) {
+        const sparkPhase = phase / 0.42;
+        const diameter = 1.65 + 0.6 * sparkPhase;
+        const transform = recoil.spark.getTransform();
+        transform.setWorldPosition(recoil.center);
+        transform.setWorldScale(new vec3(diameter, diameter, diameter));
+        this.applyColorUniform(recoil.spark, new vec4(1, 0.72, 0.32, 1 - sparkPhase));
+      }
+    }
   }
   /**
    * 1. Renders breathing micro-dots + magnetic target rings when fingers approach (< 8 cm).
@@ -236,15 +329,30 @@ export class BridgeVisualizer extends BaseScriptComponent {
       if (!bridges.includes(bridge)) this.visiblePulses.delete(bridge);
     }
     const now = getTime();
+    const cameraTransform = this.cameraObject.getTransform();
+    const viewNormal = cameraTransform.back;
+    const viewUp = cameraTransform.up;
     for (const bridge of bridges) {
       if (this.activeStrandCount >= this.strandPool.length) break;
-      const row = this.strandPool[this.activeStrandCount++];
+      const row = this.strandPool[this.activeStrandCount];
+      const markers = this.fretMarkerPool[this.activeStrandCount++];
       const posA = bridge.anchorA.sceneObject.getTransform().getWorldPosition();
       const posB = bridge.anchorB.sceneObject.getTransform().getWorldPosition();
       const normStrain = Math.min(1.0, bridge.strain / this.bridgeController.maxStrain);
       const strandColor = this.evaluateTensionColor(normStrain);
       // Catenary sag decreases as tension rises
-      const sagDepthCm = 3.5 * (1.0 - normStrain);
+      const sagDepthCm = bridgeSagCm(bridge.strain, this.bridgeController.maxStrain);
+      for (let i = 0; i < FRET_MARKS.length; i++) {
+        const marker = markers[i];
+        marker.enabled = bridge.fretNearby;
+        if (!bridge.fretNearby) continue;
+        const u = FRET_MARKS[i];
+        const across = bridgeTransverse(posA, posB, sagDepthCm, u, viewNormal);
+        const offset = across.uniformScale(across.dot(viewUp) < 0 ? -0.5 : 0.5);
+        const transform = marker.getTransform();
+        transform.setWorldPosition(restingBridgePoint(posA, posB, sagDepthCm, u).add(offset));
+        transform.setWorldScale(bridge.fretU === u ? this.activeFretMarkerSize : this.fretMarkerSize);
+      }
       for (let s = 0; s < this.strandSegments; s++) {
         const t0 = s / this.strandSegments;
         const t1 = (s + 1) / this.strandSegments;
@@ -330,16 +438,13 @@ export class BridgeVisualizer extends BaseScriptComponent {
     pluckEnv: number,
     freqHz: number
   ): vec3 {
-    const linear = a.add(b.sub(a).uniformScale(t));
     const parabola = 4.0 * t * (1.0 - t);
-    // Gravity sag
-    const sagOffset = new vec3(0, -sagDepthCm * parabola, 0);
     // Standing wave oscillation (1st + 2nd harmonic spatial modes)
     const waveAmpCm = 1.2 * pluckEnv * parabola;
     const standingWave =
       Math.sin(Math.PI * t) * Math.sin(this.elapsedTime * freqHz * 0.15) +
       0.35 * Math.sin(2.0 * Math.PI * t) * Math.cos(this.elapsedTime * freqHz * 0.3);
-    return linear.add(sagOffset).add(new vec3(0, waveAmpCm * standingWave, 0));
+    return restingBridgePoint(a, b, sagDepthCm, t).add(new vec3(0, waveAmpCm * standingWave, 0));
   }
   private evalQuadraticBezier(p0: vec3, p1: vec3, p2: vec3, t: number): vec3 {
     const u = 1.0 - t;
@@ -367,6 +472,7 @@ export class BridgeVisualizer extends BaseScriptComponent {
       for (const seg of this.strandPool[b]) {
         seg.enabled = false;
       }
+      for (const marker of this.fretMarkerPool[b]) marker.enabled = false;
     }
     for (let p = this.activeBeadCount; p < this.beadPool.length; p++) {
       this.beadPool[p].enabled = false;

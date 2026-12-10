@@ -2,6 +2,9 @@
  * ModalSynthEngine.ts
  * Real-time PCM instrument voices, anti-fatigue filtering, and loop sequencing for SPECS.
  */
+import { bridgeNoteHz } from "./TensionBridgeController";
+import type { BridgeLink } from "./TensionBridgeController";
+
 export type MaterialPreset = "WOOD" | "GLASS" | "METAL" | "FABRIC" | "PLASTIC";
 export type ScaleMood = "PENTATONIC" | "LYDIAN" | "DORIAN";
 interface InstrumentProfile {
@@ -29,6 +32,9 @@ interface ModalVoice {
   // Per-voice anti-fatigue low-pass filter state
   lpState: number;
   lpAlpha: number;
+  bridge: BridgeLink | null;
+  pitchScale: number;
+  targetPitchScale: number;
 }
 export type LoopState = "idle" | "recording" | "playing" | "overdubbing" | "paused";
 export interface LoopStepEvent {
@@ -39,6 +45,7 @@ export interface LoopStepEvent {
   material: MaterialPreset;
   isPercussive: boolean;
   firstBar: number;
+  fretU: number;
 }
 export const LOOP_STEPS = 16;
 const MOODS: readonly ScaleMood[] = ["PENTATONIC", "LYDIAN", "DORIAN"];
@@ -125,7 +132,10 @@ export class ModalSynthEngine extends BaseScriptComponent {
         noiseSeed: 0,
         noiseLow: 0,
         lpState: 0,
-        lpAlpha: 0.4
+        lpAlpha: 0.4,
+        bridge: null,
+        pitchScale: 1,
+        targetPitchScale: 1
       });
     }
   }
@@ -158,9 +168,15 @@ export class ModalSynthEngine extends BaseScriptComponent {
     this.playNote(quantizedFreq, velocity, material, isPercussive, fromLoop);
     return quantizedFreq;
   }
-  private playNote(freq: number, velocity: number, material: MaterialPreset, isPercussive: boolean, fromLoop: boolean): void {
+  public triggerFrettedNote(bridge: BridgeLink, rawFreq: number, velocity: number): void {
+    this.playNote(this.quantizeToScale(rawFreq), velocity, "GLASS", false, false, bridge);
+  }
+  private playNote(
+    freq: number, velocity: number, material: MaterialPreset, isPercussive: boolean, fromLoop: boolean,
+    bridge: BridgeLink | null = null
+  ): void {
     const v = Math.max(0.05, Math.min(1.0, velocity));
-    this.allocateAndStartVoice(freq, v, material, isPercussive, fromLoop);
+    this.allocateAndStartVoice(freq, v, material, isPercussive, fromLoop, bridge);
     this.bedEnergyEnvelope = Math.min(1.0, this.bedEnergyEnvelope + v * 0.35);
   }
   public setLoopCallbacks(onNote: (event: LoopStepEvent) => number | undefined, onStop: () => void): void {
@@ -169,12 +185,12 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   public recordLoopStrike(
     anchorId: string, otherAnchorId: string | undefined, rawFreq: number, velocity: number,
-    material: MaterialPreset, isPercussive: boolean
+    material: MaterialPreset, isPercussive: boolean, fretU: number = 0
   ): void {
     if (this.loopState !== "recording" && this.loopState !== "overdubbing") return;
     const step = this.loopSteps[this.loopStep];
     const firstBar = this.loopState === "overdubbing" ? this.loopBar + 1 : 0;
-    const event: LoopStepEvent = { anchorId, otherAnchorId, rawFreq, velocity, material, isPercussive, firstBar };
+    const event: LoopStepEvent = { anchorId, otherAnchorId, rawFreq, velocity, material, isPercussive, firstBar, fretU };
     const existing = step.findIndex(note => note.anchorId === anchorId && note.otherAnchorId === otherAnchorId);
     if (existing < 0) step.push(event);
     else step[existing] = event;
@@ -242,6 +258,29 @@ export class ModalSynthEngine extends BaseScriptComponent {
     this.loopBar = 0;
     this.stopLoopPlayback();
   }
+  public removeAnchorFromLoops(anchorId: string): void {
+    if (!this.loopingAnchors.has(anchorId)) return;
+    this.loopingAnchors.clear();
+    for (const step of this.loopSteps) {
+      for (let i = step.length - 1; i >= 0; i--) {
+        const note = step[i];
+        if (note.anchorId === anchorId || note.otherAnchorId === anchorId) {
+          step.splice(i, 1);
+        } else {
+          this.loopingAnchors.add(note.anchorId);
+          if (note.otherAnchorId !== undefined) this.loopingAnchors.add(note.otherAnchorId);
+        }
+      }
+    }
+    if (this.loopingAnchors.size === 0) this.clearAllLoops();
+  }
+  public resetWorkspaceAudio(): void {
+    this.clearAllLoops();
+    for (const voice of this.voices) {
+      if (voice.active && voice.releaseSamples === 0) voice.releaseSamples = voice.stealFadeTotal;
+    }
+    this.bedEnergyEnvelope = 0;
+  }
   private stopLoopPlayback(): void {
     for (const voice of this.voices) {
       if (voice.active && voice.fromLoop && voice.releaseSamples === 0) {
@@ -294,7 +333,8 @@ export class ModalSynthEngine extends BaseScriptComponent {
     velocity: number,
     material: MaterialPreset,
     isPercussive: boolean,
-    fromLoop: boolean
+    fromLoop: boolean,
+    bridge: BridgeLink | null
   ): void {
     // 1. Find an inactive voice or steal the oldest active voice
     let chosenIdx = -1;
@@ -325,6 +365,9 @@ export class ModalSynthEngine extends BaseScriptComponent {
     voice.endSamples = Math.ceil(profile.durationSec * this.sampleRate);
     voice.material = material;
     voice.frequency = freq;
+    voice.bridge = bridge;
+    voice.pitchScale = bridge?.vibratoRatio ?? 1;
+    voice.targetPitchScale = voice.pitchScale;
     voice.velocity = velocity;
     voice.strikeLevel = velocity * (isPercussive ? 1 : 0.72);
     voice.noiseSeed = (this.sampleCounter + (chosenIdx + 1) * 1013904223) | 0;
@@ -335,7 +378,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
     for (let m = 0; m < 3; m++) {
       voice.phases[m] = 0;
       voice.phaseSteps[m] = profile.ratios
-        ? Math.min(modeCeilingHz, freq * profile.ratios[m]) * 2 * Math.PI * dt
+        ? (bridge ? freq * profile.ratios[m] : Math.min(modeCeilingHz, freq * profile.ratios[m])) * 2 * Math.PI * dt
         : 0;
     }
   }
@@ -345,7 +388,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
     return voice.noiseSeed / 2147483648;
   }
 
-  private renderInstrument(voice: ModalVoice, t: number): number {
+  private renderInstrument(voice: ModalVoice, t: number, bendSmoothing: number, maxBridgePhaseStep: number): number {
     if (voice.material === "FABRIC") {
       // The kick falls into the bass register. Its overtones carry the impact on small speakers.
       const pitchSweep = 78 / 46 * (1 - Math.exp(-46 * t));
@@ -373,9 +416,16 @@ export class ModalSynthEngine extends BaseScriptComponent {
     const fundamental = voice.phases[0];
     const upper = voice.phases[1];
     const high = voice.phases[2];
-    voice.phases[0] += voice.phaseSteps[0];
-    voice.phases[1] += voice.phaseSteps[1];
-    voice.phases[2] += voice.phaseSteps[2];
+    if (voice.bridge) {
+      voice.pitchScale += (voice.targetPitchScale - voice.pitchScale) * bendSmoothing;
+      voice.phases[0] += Math.min(maxBridgePhaseStep, voice.phaseSteps[0] * voice.pitchScale);
+      voice.phases[1] += Math.min(maxBridgePhaseStep, voice.phaseSteps[1] * voice.pitchScale);
+      voice.phases[2] += Math.min(maxBridgePhaseStep, voice.phaseSteps[2] * voice.pitchScale);
+    } else {
+      voice.phases[0] += voice.phaseSteps[0];
+      voice.phases[1] += voice.phaseSteps[1];
+      voice.phases[2] += voice.phaseSteps[2];
+    }
 
     if (voice.material === "WOOD") {
       const tap = t < 0.025 ? 0.10 * voice.strikeLevel * this.nextNoise(voice) * Math.exp(-165 * t) : 0;
@@ -416,6 +466,15 @@ export class ModalSynthEngine extends BaseScriptComponent {
     const powerSmoothing = 1 - Math.exp(-1 / (0.1 * this.sampleRate));
     const gainAttack = 1 - Math.exp(-1 / (0.006 * this.sampleRate));
     const gainRelease = 1 - Math.exp(-1 / (0.25 * this.sampleRate));
+    const bendSmoothing = 1 - Math.exp(-1 / (0.018 * this.sampleRate));
+    const maxBridgePhaseStep = 5600 * twoPiOverSr;
+    for (const voice of this.voices) {
+      const bridge = voice.bridge;
+      if (!voice.active || !bridge) continue;
+      if (bridge.detached && voice.releaseSamples === 0) voice.releaseSamples = voice.stealFadeTotal;
+      const base = this.quantizeToScale(bridgeNoteHz(bridge.quantizedFreq, bridge.fretU));
+      voice.targetPitchScale = base * bridge.vibratoRatio / voice.frequency;
+    }
     for (let s = 0; s < numSamples; s++) {
       // 1. Advance the transport on the PCM clock, including empty steps.
       if (loopRunning) {
@@ -427,7 +486,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
         const voice = this.voices[v];
         if (!voice.active) continue;
         const tSec = voice.ageSamples / this.sampleRate;
-        const rawSample = this.renderInstrument(voice, tSec);
+        const rawSample = this.renderInstrument(voice, tSec, bendSmoothing, maxBridgePhaseStep);
         // Anti-Fatigue One-Pole Warm Low-Pass Filter
         voice.lpState += voice.lpAlpha * (rawSample - voice.lpState);
         let filtered = voice.lpState;
@@ -446,6 +505,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
         if (voice.ageSamples >= voice.endSamples) {
           voice.active = false;
         }
+        if (!voice.active) voice.bridge = null;
       }
       // 3. Subtle Ambient Binaural Bed (4 Hz Theta offset around rootFrequency)
       if (this.enableAmbientBed) {

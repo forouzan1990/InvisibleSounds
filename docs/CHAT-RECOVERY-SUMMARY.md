@@ -1,12 +1,14 @@
 # Invisible Sound: Elastic Vertex Strings — Recovered Chat Summary
 
+**Archive status.** This document preserves the original design and the state of the recovery. The feature-complete MVP now compiles and passed scripted P9 Preview verification. Current setup, controls, measurements, and pending physical validation are in the [README](../README.md).
+
 **Purpose:** handoff context for Cursor · **Recovered:** 2026-12-03
 **Source:** the 159-page browser chat export `Invisible Sound Guide.pdf`
 **Why it exists:** near the end of that chat the assistant lost its context, failed the last build request, and shipped an incomplete zip that drifted to the wrong platform. This document reconstructs the whole thread so Cursor can lead the project without guessing.
 
 ---
 
-## 0. How to use this document
+## 0. Original recovery workflow
 
 1. Put this file in the repo (for example `docs/CHAT-RECOVERY-SUMMARY.md`) and reference it in Cursor with `@docs/CHAT-RECOVERY-SUMMARY.md`.
 2. Paste `CURSOR-MASTER-PROMPT.md` as the first message of the Cursor chat.
@@ -24,7 +26,7 @@
 
 ---
 
-## 2. Current status
+## 2. Status at recovery
 
 | Area | Status |
 |---|---|
@@ -37,7 +39,7 @@
 | Last zip | Incomplete and **wrong direction** (WebXR / Three.js / GLSL / `STONE`) — see §4.2 |
 | Build / tests | **Nothing has ever been compiled or run** in Lens Studio. No LEAF test has run |
 
-There is no working project yet — only specification and code text.
+At recovery, the bundle contained the specification and recovered code. The current repository includes the implemented Lens Studio project.
 
 ---
 

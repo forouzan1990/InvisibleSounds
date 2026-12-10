@@ -24,6 +24,8 @@ ls-live-instance.json.tmp
 
 # Recovery and temporary verification
 /.recovery/
+*.tmp
+*.bak
 /Assets/Scripts/*Probe.ts
 /Assets/Scripts/*Probe.ts.meta
 

@@ -1,5 +1,7 @@
 # Cursor Master Prompt — Invisible Sound: Elastic Vertex Strings
 
+**Archived recovery prompt.** The current repository contains the saved, feature-complete MVP. For setup, controls, and development status, see the [README](../README.md).
+
 **How to use:** copy the handoff bundle into the Lens Studio project so that the paths below exist (`docs/*.md`, `docs/illustrations/*.png`, `.cursor/rules/lens-studio-specs.mdc`, `Assets/Scripts/*.ts`; put `CHAT-RECOVERY-SUMMARY.md` at `docs/CHAT-RECOVERY-SUMMARY.md`), then paste everything below the line into Cursor (Agent mode) as the first message of the project chat.
 
 ---

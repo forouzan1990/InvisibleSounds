@@ -1,5 +1,20 @@
 <!-- Recovered verbatim from "Invisible Sound Guide.pdf", pages 87-88. Hard line wraps removed; wording unchanged. -->
-# LEAF Automated Verification Scenarios
+# Verification status and recovered LEAF plan
+
+## P9 scripted Desktop Preview
+
+The final integration probes covered the five instruments, placement and the optional demo, movement and stretch, fretting and vibrato, three-string strumming and intentional cutting, loop recording and transport, anchor removal, and workspace reset. Mocked World Query covered missed or invalid hits and tracking loss. Mock hand input exercised the native menu paths. The probes were removed before the final clean compile, save, and Preview restart.
+
+| Check | Result |
+|---|---|
+| Stress | 480 strikes at 40/s, ten anchors, and eight bridges |
+| PCM | −12.87 dBFS worst one-second RMS, six voices, no clipping, and no audio sink stops |
+| Desktop frame time | 101 ms p95 under stress |
+| Lifecycle | Thirty placement/removal cycles retained zero extra scene objects |
+
+Final manual Desktop listening and controls, and physical SPECS gestures, hit testing, tracking recovery, playback, and device performance profiling remain pending. The current evidence comes from scripted Preview probes. The LEAF scenarios below were recovered as plans and remain unrun.
+
+## Recovered LEAF scenarios
 
 1. **Test L1 — 3-Second Affordance & Magnetic Docking:**
    - Initialize scene with 2 registered anchors: `anchor_wood` (`[0, 0, -0.5]`, `WOOD`) and `anchor_glass` (`[0.2, 0, -0.5]`, `GLASS`).

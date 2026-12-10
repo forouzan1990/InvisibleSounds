@@ -1,5 +1,20 @@
 <!-- Recovered verbatim from "Invisible Sound Guide.pdf", pages 102-107. Hard line wraps removed; wording and formulas unchanged. -->
-# PROJECT-HANDOFF.md — Invisible Sound: Elastic Vertex Strings (SPECS / Lens Studio v5.25.1)
+# InvisibleSound project handoff
+
+## Feature-complete MVP
+
+The saved Lens Studio 5.25.2.26120502 project targets SPECS and includes InteractionKit 4.0.0. P9 completed scripted Desktop Preview integration and compilation. Final Desktop hands-on listening and physical SPECS validation are pending.
+
+- Placement uses native World Query with world device tracking for session-local anchors. Desktop Preview uses a fixed simulated plane. Choose one of five instruments, then place, reposition, or remove anchors. Up to five placements can coexist with the optional five-anchor demo. **Anchors → Workspace** selects an empty or demo reset.
+- The bridge controller supports eight simultaneous links with centimeter-to-meter conversion, duplicate prevention, strain and snap, plucks, fretting, vibrato, strumming, and deliberate cutting or unhooking. Sympathetic replies use the physical propagation delay. The amber pulse travels for at least 350 ms with a fading trail and destination glow.
+- The synth streams 24 kHz mono PCM through six voices. A deterministic 16-step loop at 96 BPM records direct strikes and plucks and supports playback, overdub, pause, and clear. Anchor removal prunes the relevant loop notes and detaches its links. A cut string's existing loop notes can still play.
+- The final stress test produced −12.87 dBFS worst one-second RMS with six voices, eight bridges, no clipping, and no audio sink stops. Desktop p95 frame time was 101 ms under stress. Thirty placement/removal cycles retained zero extra scene objects.
+
+Setup, control mappings, and validation status are in the [README](../README.md). Current assets and scene wiring are in the [file manifest](FILE-MANIFEST.md).
+
+## Recovered design handoff
+
+The sections below preserve the pre-MVP design and its original values for historical reference.
 
 ## 1. Executive Summary & Vision
 

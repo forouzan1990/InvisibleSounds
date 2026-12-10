@@ -1,5 +1,7 @@
 # Illustrations
 
+These illustrations document the original design. The implemented controls and validation status are in the [README](../../README.md).
+
 ## High-resolution explainer illustrations (new, 3200 × 1800 PNG)
 
 These are fresh, high-resolution redraws of the three explainer illustrations from the original chat.

@@ -1,5 +1,17 @@
 <!-- Recovered verbatim from "Invisible Sound Guide.pdf", pages 137-141. Hard line wraps removed; wording and formulas unchanged. -->
-# AUDIO-DSP-SPEC.md — Procedural Modal & Psychoacoustic DSP Reference (SPECS / Lens Studio v5.25.1)
+# InvisibleSound procedural audio reference
+
+## Current MVP audio
+
+- `ModalSynthEngine` writes 24 kHz mono PCM through one `AudioOutputProvider` and six voice slots. The oldest voice can be replaced with a 40 ms fade-in. An output RMS controller follows soft saturation, with an internal target of −13.5 dBFS.
+- The five current voice recipes are in [P5.2 instrument voices](#p52-instrument-voices). The ambient bed mixes the root and a second oscillator 4 Hz higher into the mono output. The Fabric kick and Plastic percussion keep their pitch identities across mood changes.
+- The deterministic sequencer runs 16 sixteenth-note steps at 96 BPM, or 2.5 seconds per bar. It records direct strikes and plucks, then plays at exact step boundaries. Overdubs first replay on the next bar. Playback reproduces sympathetic responses without recording them. Relevant loop notes are removed when an anchor is removed.
+- Live fretted tones use phase-continuous vibrato. Recorded bridge plucks store the fret position and follow the current bridge tuning when the bridge exists.
+- P9 measured −12.87 dBFS worst one-second RMS across 480 strikes at 40/s with eight bridges, six voices, no clipping, and no audio sink stops. This is Desktop Preview PCM evidence. Final listening sign-off and physical SPECS playback are pending.
+
+## Recovered DSP design
+
+The numbered stages below preserve the pre-MVP design. Follow the current summary and P5.2 recipes for implemented behavior.
 
 ## 1. Engine Architecture & Hardware Budget (`ModalSynthEngine.ts`)
 
@@ -135,7 +147,7 @@ Plastic uses the recovered stiffness (290 N/m), linear density (0.016 kg/m), cou
 
 ## P5.1 material identities
 
-The table gives the current implementation values. The modal attack ramps linearly over the listed time. The low-pass cutoff is base + range × velocity². For rows with an impact, the procedural bipolar transient is level × velocity × x(2 − x)e⁻ˣ, where x is time in seconds × rate.
+The table gives the P5.1 implementation values. The modal attack ramps linearly over the listed time. The low-pass cutoff is base + range × velocity². For rows with an impact, the procedural bipolar transient is level × velocity × x(2 − x)e⁻ˣ, where x is time in seconds × rate.
 
 | Material | Modal ratios | Amplitudes | Decays (s⁻¹) | Attack (ms) | Cutoff base + range (Hz) | Impact level / rate (s⁻¹) |
 |---|---|---|---|---:|---|---|
