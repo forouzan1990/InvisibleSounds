@@ -43,3 +43,6 @@ Thumbs.db
 # Lens Studio MCP preview helper (reinstalled by the MCP tools)
 /Packages/AiPreviewAgentInspect.lspkg
 /Packages/AiPreviewAgentInspect.lspkg.meta
+
+# Remote Service Gateway token plugin (local editor plugin)
+/Plugins/

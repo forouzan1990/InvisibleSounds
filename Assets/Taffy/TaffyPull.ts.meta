@@ -32,7 +32,9 @@
     baseRadiusCm: false
     cameraObject: false
     color: false
+    colorByMaterial: false
     cursorPrefab: false
+    detector: false
     grabRadiusCm: false
     lag: false
     materialIndex: false
@@ -58,6 +60,8 @@
       cursorPrefab: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
       synth: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       materialIndex: !<float> 0.000000
+      detector: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      colorByMaterial: true
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
       maxPullCm: !<float> 45.000000
@@ -77,7 +81,9 @@
     - // @input SceneObject cameraObject
     - '// @input Asset.ObjectPrefab cursorPrefab {"hint":"Optional marker shown where a pinch would grab the surface"}'
     - '// @input AssignableType_1 synth {"hint":"Optional synth; plays a note when the taffy is released"}'
-    - '// @input float materialIndex {"hint":"Sound material until automatic detection is wired in", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
+    - '// @input float materialIndex {"hint":"Sound material used when nothing has been detected", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
+    - '// @input AssignableType_2 detector {"hint":"Optional; detects the real surface material from the camera"}'
+    - '// @input bool colorByMaterial = true {"hint":"Tint the ghost by the detected material"}'
     - // @input float baseRadiusCm = 3.5
     - // @input float tipRadiusCm = 0.2
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'

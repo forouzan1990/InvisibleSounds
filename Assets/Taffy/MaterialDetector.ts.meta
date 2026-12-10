@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/cc51d2e7-299f-494e-a989-213a491dc409>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> accc1023-f5bb-4da1-a4bc-e5baf0d8361b
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> accc1023-f5bb-4da1-a4bc-e5baf0d8361b
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> f84f10ed-1712-4aad-8591-37d21755c512
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/f84f10ed-1712-4aad-8591-37d21755c512>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 01c20c67-6055-42e0-8d2d-1487fec47043
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    cacheRadiusCm: false
+    cameraObject: false
+    imageSize: false
+    model: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      model: gemini-2.5-flash
+      imageSize: !<float> 384.000000
+      cacheRadiusCm: !<float> 12.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject cameraObject
+    - '// @input string model = "gemini-2.5-flash"'
+    - '// @input float imageSize = 384 {"hint":"Smaller side of the camera frame sent to the model, in pixels"}'
+    - '// @input float cacheRadiusCm = 12 {"hint":"Points closer than this reuse an earlier answer"}'

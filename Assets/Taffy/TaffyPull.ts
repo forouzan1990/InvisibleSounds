@@ -2,6 +2,7 @@ import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/Hand
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
 import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
+import { MaterialDetector } from "./MaterialDetector";
 import { TaffyGeometry, TaffyShape } from "./TaffyGeometry";
 
 type SurfacePoint = { position: vec3; normal: vec3; at: number };
@@ -13,6 +14,13 @@ const HIT_FRESH_SEC = 0.3;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
+const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
+  WOOD: new vec3(1.0, 0.62, 0.25),
+  GLASS: new vec3(0.55, 0.9, 1.0),
+  METAL: new vec3(0.75, 0.82, 1.0),
+  FABRIC: new vec3(1.0, 0.45, 0.7),
+  PLASTIC: new vec3(0.4, 1.0, 0.5)
+};
 
 @component
 export class TaffyPull extends BaseScriptComponent {
@@ -30,8 +38,13 @@ export class TaffyPull extends BaseScriptComponent {
     new ComboBoxItem("Wood", 0), new ComboBoxItem("Glass", 1), new ComboBoxItem("Metal", 2),
     new ComboBoxItem("Fabric", 3), new ComboBoxItem("Plastic", 4)
   ]))
-  @hint("Sound material until automatic detection is wired in")
+  @hint("Sound material used when nothing has been detected")
   materialIndex: number = 0;
+  @input
+  @allowUndefined
+  @hint("Optional; detects the real surface material from the camera")
+  detector: MaterialDetector;
+  @input @hint("Tint the ghost by the detected material") colorByMaterial: boolean = true;
 
   @input baseRadiusCm: number = 3.5;
   @input tipRadiusCm: number = 0.2;
@@ -68,6 +81,9 @@ export class TaffyPull extends BaseScriptComponent {
   private twangAmplitude = 0;
   private twangSide = vec3.right();
   private energy = 0;
+  private anchorMaterial: MaterialPreset = "WOOD";
+  private materialDetected = false;
+  private grabSerial = 0;
 
   private hand: TrackedHand | null = null;
   private wasPinching = false;
@@ -213,6 +229,7 @@ export class TaffyPull extends BaseScriptComponent {
       const hit = this.freshHit();
       const grabbable = hit !== null && hit.position.distance(pinchPoint) <= this.grabRadiusCm;
       this.showCursor(grabbable ? hit.position : null);
+      if (grabbable) this.detector?.detect(hit.position);
       if (pinching && !this.wasPinching && grabbable) this.grab(hit.position, hit.normal);
     }
     this.wasPinching = pinching;
@@ -260,6 +277,20 @@ export class TaffyPull extends BaseScriptComponent {
     this.phase = "held";
     this.showCursor(null);
     this.visual.enabled = true;
+    this.pickMaterial(position);
+  }
+
+  private pickMaterial(position: vec3): void {
+    const serial = ++this.grabSerial;
+    const known = this.detector?.materialNear(position) ?? null;
+    this.anchorMaterial = known ?? this.material;
+    this.materialDetected = known !== null;
+    if (known || !this.detector) return;
+    this.detector.detect(position, material => {
+      if (serial !== this.grabSerial) return;
+      this.anchorMaterial = material;
+      this.materialDetected = true;
+    });
   }
 
   private hold(target: vec3): void {
@@ -285,7 +316,7 @@ export class TaffyPull extends BaseScriptComponent {
       // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
       const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
       const velocity = Math.min(1, 0.35 + 0.65 * stretch);
-      this.synth.triggerNote(frequency, velocity, this.material, false, false);
+      this.synth.triggerNote(frequency, velocity, this.anchorMaterial, false, false);
     }
   }
 
@@ -312,7 +343,10 @@ export class TaffyPull extends BaseScriptComponent {
     this.geometry.centreline(shape, this.targets);
     this.updateCentres(step);
     this.geometry.update(shape, this.centres);
-    this.visual.mainPassOverrides.baseColor = new vec4(this.color.x, this.color.y, this.color.z, this.energy);
+    const tint = this.colorByMaterial && this.materialDetected
+      ? MATERIAL_TINTS[this.anchorMaterial]
+      : new vec3(this.color.x, this.color.y, this.color.z);
+    this.visual.mainPassOverrides.baseColor = new vec4(tint.x, tint.y, tint.z, this.energy);
   }
 
   private springTipHome(step: number): void {

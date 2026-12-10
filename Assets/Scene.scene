@@ -8,6 +8,7 @@
     - !<own> bc434a40-60e7-435c-921e-39b339d857d7
     - !<own> 31811189-b3e5-42db-a494-73a1f5d366f7
     - !<own> cbc11ab5-d9d8-4308-b012-091db7f42151
+    - !<own> b1783154-37a7-4eb2-a9a9-c7db08a256a6
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -870,6 +871,27 @@
     - !<own> 988c408a-99dc-47e6-b7c4-efbf4bf8dc3c
   Components:
     []
+- !<ScriptComponent/3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0>
+  PrefabRemaps:
+    []
+  Name: MaterialDetector
+  Enabled: true
+  ScriptAsset: !<reference> accc1023-f5bb-4da1-a4bc-e5baf0d8361b
+  ScriptInputsDefault:
+    model: true
+    imageSize: true
+    cacheRadiusCm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      model: gemini-2.5-flash
+      imageSize: !<float> 384.000000
+      cacheRadiusCm: !<float> 12.000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/4051028a-c608-4a97-b3d5-1a3912a7c007>
   PrefabRemaps:
     []
@@ -1392,6 +1414,21 @@
     - !<own> 3b4f5057-b516-4d3b-9c8d-14c81af2f505
   Components:
     []
+- !<SceneObject/7bcb0cd5-2365-40cc-9ab6-0c1102f27cce>
+  PrefabRemaps:
+    []
+  Name: TaffyMaterialDetector
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0
 - !<AudioComponent/7c516d44-ea3f-416e-8c2a-009d804b033f>
   PrefabRemaps:
     []
@@ -1578,6 +1615,30 @@
     []
   Components:
     - !<own> e96fa241-3fac-465c-ad2e-b71442b16bde
+- !<ScriptComponent/8bf9a35b-8561-4ddc-91e7-22220dce883b>
+  PrefabRemaps:
+    []
+  Name: RemoteServiceGatewayCredentials
+  Enabled: true
+  ScriptAsset: !<reference> 37976aca-6847-44c8-88d9-5edb6aadbbf2
+  ScriptInputsDefault:
+    openAIToken: true
+    googleToken: true
+    snapToken: true
+    enableLogging: true
+    enableLoggingLifecycle: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      openAIToken: "[INSERT OPENAI TOKEN HERE]"
+      googleToken: "[INSERT GOOGLE TOKEN HERE]"
+      snapToken: "[INSERT SNAP TOKEN HERE]"
+      enableLogging: false
+      enableLoggingLifecycle: false
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/8c3be019-7b67-4fb9-8158-1262f117b8e1>
   PrefabRemaps:
     []
@@ -1779,6 +1840,7 @@
   ScriptAsset: !<reference> 630b8cc3-7cbf-48f9-bc0c-0dbce0fb2a29
   ScriptInputsDefault:
     materialIndex: true
+    colorByMaterial: true
     maxPullCm: true
     snapPullCm: true
     grabRadiusCm: true
@@ -1793,6 +1855,8 @@
       cursorPrefab: !<reference.ObjectPrefab> d5d230a0-6aca-459a-b183-0c3a1ac67a0d
       synth: !<MappingBased.AssignableType_1> b3de0aa9-6500-4b60-8414-f5bf0873e906
       materialIndex: !<float> 0.000000
+      detector: !<MappingBased.AssignableType_2> 3e76e7b2-f61c-4e70-83e9-cb52fbe22cb0
+      colorByMaterial: true
       baseRadiusCm: 3.500000
       tipRadiusCm: 0.200000
       maxPullCm: !<float> 45.000000
@@ -1872,6 +1936,21 @@
     - !<own> d5f63266-b1ce-419f-847b-3c9f347b3ee2
   Components:
     []
+- !<SceneObject/a6e21853-dd0f-4a5f-8b64-cdc541800015>
+  PrefabRemaps:
+    []
+  Name: RemoteServiceGatewayCredentials
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 8bf9a35b-8561-4ddc-91e7-22220dce883b
 - !<SceneObject/a7526b33-fca3-4f28-8e32-b0e9aa13c4b4>
   PrefabRemaps:
     []
@@ -1988,6 +2067,130 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/b1783154-37a7-4eb2-a9a9-c7db08a256a6>
+  PrefabRemaps:
+    - 0281c705-5490-4e4b-b18f-b87995cc0a05: 005484f3-bc41-4f6d-586f-91eee49c37c5
+    - 04924b49-b11e-4ebb-88ae-ca3f75e62d64: b22e86d8-1872-4dfa-6555-fe054442edb0
+    - 0980d371-6825-4544-a31c-0e963128cdf9: 215cc2e3-d653-4b4c-9736-c4468b589b93
+    - 0b97030f-a7e0-4098-bed6-7711fead91f7: 1f261436-b300-4217-4da4-0dfdc35be554
+    - 0d4f1f18-5e31-4dce-9c26-4c44a61b3e39: 04a7da74-e9c7-4bc3-4c93-a5641b1d08ef
+    - 0d969db0-c053-4f39-9c26-67f0cee5dfc5: f892f4d0-1ecc-4cde-9b80-3fecc1e47f36
+    - 0dc09f32-d816-4e30-a2f1-b48287a9c4fc: ce104b71-d1f1-4f19-8504-b6b4ad7f34c8
+    - 10ccf854-80c6-4c33-85be-ecb44850fe8b: b8163ebc-c92d-48a7-950c-548dbcf579b6
+    - 11603246-234b-4ea0-a206-37cd54a16c26: 15326a02-adf2-43c8-6df0-8d7cec6e9b91
+    - 1188c0a4-5954-4441-ad3a-1230ca91ddf5: 5669c800-25a7-457b-bafe-d35e270d4121
+    - 125870ee-93ce-470d-8ea2-351533fde543: e9969ce0-6674-4d67-7619-d6823341de77
+    - 12e76784-d13e-4001-a521-835ac7d18b15: 230d8fd9-42a8-4a5a-a854-6785cf59b32d
+    - 150d8ea2-8df8-4827-996b-d03bb69acf37: 74d5cb21-2172-4965-ba71-a27d52675445
+    - 1848c790-99c3-4f34-8a8f-bb250d7dffe6: 593f0f5f-d34b-4d02-6d08-3f2e2d45dd9b
+    - 189f387f-05fd-4f2f-aa01-a3be7cdc42ca: 485b5716-f0a3-41b6-acd0-f813afab1da4
+    - 1950bb2e-155d-4992-a707-9a8ace4af0d4: a79a5471-efeb-4a5e-47ad-85949ad75d32
+    - 1ae01a4e-9635-4867-8f75-7cb64288062e: 54f32397-4ed3-4e8a-b003-ccec80dc28e3
+    - 1e48a6c9-fa42-4941-a79c-65d2a172910d: 75b3a26d-ef53-4893-4ce7-a970847f1ee5
+    - 1ebc2507-74f4-4206-ac81-6b0adad3d867: 0bfec8bd-5010-4ef6-4ecd-2bb237c54b8a
+    - 2011b4b3-49ca-4091-b865-cc41a721a634: 4484ca31-9fb8-4a24-5002-9f414f31c94b
+    - 2270b4d4-96e4-471e-8c2f-7b175d9d0aa0: 909fbb69-8887-4bc7-9e2a-44b171d27773
+    - 242c1885-a24e-41b4-9e58-a7e5b8ecabe9: a88c0bd1-29ea-4e86-9241-c936c5e3f0f5
+    - 256a9f3f-16cb-4ace-b77b-803b98ebbffb: a3eec977-3751-474e-5080-85032d1779e1
+    - 2b43c8b2-5d5a-4dd7-b293-ed06994a49ff: 56c4409e-482d-43ea-58a2-0562ab1e29cf
+    - 35f872d2-6dc9-464d-b0ac-acb080ff197d: 47caf807-5ecb-4c47-7cc4-9a074621277c
+    - 3878112e-ff6d-4c11-b44b-01774858e99c: b35a3ec7-b8ea-4745-6e3e-c033b33780cc
+    - 396eba58-97d8-4b85-a18a-fb218307eea5: d2e60723-393d-42ba-a625-9d0237e1298e
+    - 3b3f78c0-b76f-40dc-a583-0c85f9c81ecb: 51356658-34e4-43a6-9479-354c32b694ef
+    - 3d83fd67-d731-435e-851d-f1b221bd14ad: 5ec541db-bf13-441a-7bd5-65c8499a1086
+    - 40eb6c23-1775-4da6-9c68-378063d52dce: 9b98eccc-33be-44af-9a63-3989b0d0e78d
+    - 42a74ec9-911c-432b-820a-82c0d36987ca: 864a03d1-af33-4842-a243-27fc4efbd79b
+    - 4523e788-bd9d-4ef5-b52e-a4328cf62f75: 819a1d31-16b0-4f71-ac9e-e853ef0cfa8e
+    - 453ac728-4151-4a6a-b033-b1bebecfd773: ee744763-9c69-4da9-a81c-7c7b0d997138
+    - 46d924b5-09c4-41bb-9fb9-7abf1f7c4d24: 096427cc-b5c8-42ae-bf00-de10628d35df
+    - 48447f1f-624f-461f-ae1c-fc7194461e0b: 2c70124e-b118-4756-43ca-dbc7985805d9
+    - 4bbc6809-6f87-4d7f-9b22-b62e3be1d136: fae3c216-bddb-4953-6e80-26f1a066ed85
+    - 50a1fc9c-fcd4-4552-8e52-10e566f360a4: 45b73c57-f8f9-470e-454c-6c6d4f7462f0
+    - 5464229a-5e9e-4419-a99c-b3f57dc396f2: 76007e13-4fc7-45f1-94e7-4a26d1a6d358
+    - 5900dafb-4ec0-469b-95ef-1ebf83ae8399: 967f2b1e-b066-4975-9f27-b86e0aec4692
+    - 5ca650b8-dacc-405d-b67b-0acae3258156: 4553742d-0065-4871-9b7f-22da14981342
+    - 5eeddf57-11d0-4e1d-826c-d094fc2ef27b: c43ac44e-6111-4196-9949-02d6d898d926
+    - 6016f07b-0e51-496d-9731-0bfd0af9fded: a93edc6f-da95-4a97-6946-4d7ed59bfa83
+    - 6070355a-d62c-444c-8bc6-c6441314fc03: 13557dad-bfb7-435e-80ef-16160e1c9f52
+    - 612e9537-6722-4565-a14d-1fe446858f9a: cd392589-6f9a-4788-5b69-b8a04053bcf4
+    - 61c4261c-d1dc-4808-84c6-f575d13ac33f: 30b5cec7-5984-4ed0-9ebb-173ed7f8c600
+    - 6260d79f-4938-4f7a-b5bd-c9601f3549a1: 6151ef97-3e43-42fe-6577-236841fa8d53
+    - 66ba1f32-8947-4306-8b48-858a9e2fe283: 474c98d1-6f2e-48ad-5d36-585d449069aa
+    - 67be8d1d-d319-4bef-a18a-5eca4f693d9f: ee2babe1-4e44-4777-48e3-0604d370c256
+    - 69c18aae-4a78-4a8f-b7c2-82df8288d020: 6decb31e-1139-49e7-64d3-958798c4be84
+    - 6ae5db17-d7da-4b75-b374-b9cac5faa4e7: 247610ce-f8e2-42f7-9b7e-4c3f908e1155
+    - 6afefa2d-f670-40ac-8555-22e193ca4aec: 2746d377-183c-4c63-9c38-10a6361b2807
+    - 712a9123-df8d-40e6-8faf-9a7360ba2fc8: bdad0a2a-132d-49f1-8867-9f14632fcf03
+    - 7714f337-2e97-4ddf-84e8-0c72d4ee040e: f1f4caf8-ee7a-40aa-7332-a32ddf3dc936
+    - 781a5689-887b-40e2-afac-2404139998be: c7dd76dc-313f-41ca-8ee0-b0df60c1993d
+    - 7ddae6aa-6257-4113-aad1-1684b5c13d57: f7bd257f-1937-43ab-96ad-e5818ff24b57
+    - 7f322017-854d-49a6-917b-e51fd54bfe7f: 1069c4c1-7e47-483c-b0a4-1932c8506277
+    - 8189b406-8537-44bb-b095-a733f588c64e: 341dac54-4f59-4b98-79c6-0c9d06436cee
+    - 8189f9b8-06c2-42ad-9ee9-fbfe3a6f099f: bc59dec4-e8e2-4566-6e8d-93c980769966
+    - 81a1837d-ceef-46c0-bcc1-d0d40723a762: 3842bb12-04f4-4358-4f69-2599585a343d
+    - 838d2e02-30ec-443c-a0cd-cd8d24d19633: 1d2fa0c6-4889-45b3-5a0c-55d731191bf0
+    - 8530deae-8528-4f27-9e73-9832d0bfe6b8: 059f7e9e-54ad-4702-7e0d-de5ddeb9218f
+    - 8557b236-e79b-4bd8-8267-f035219953e9: 2454ed3f-36f1-48a1-7a53-288b9c2d3a89
+    - 868d0952-b67d-4f0e-9c9f-3ace500ea381: d835851c-ec9e-433c-bfaf-bbd3ee1ee84e
+    - 87bd1294-d266-495c-9d71-1afeb15dd01d: 9e25a68d-e4d8-4d7e-7eb3-3000e34fd092
+    - 8bf9a35b-8561-4ddc-91e7-22220dce883b: c45d077b-5c89-4c6e-693b-5e318a2b52cf
+    - 8cb4d996-ae75-4d5a-91f5-723483735394: e24a6b8e-e34d-409b-8cac-81a3f654e93b
+    - 902c95e3-b0ce-4f11-9f26-26eb17a21be6: f174642e-80e9-4d9f-4467-bf68a07d9bf9
+    - 943f8103-ce03-434f-9467-03e75b4f15f4: a08757d0-f380-43d5-8c92-154b7e0ef880
+    - 94f3f05f-ea6e-4339-a154-c6d5c2893560: f47e49f4-6158-467f-52a7-86d66e286dc5
+    - 9593ef33-93bf-4d3f-90fa-8c6959d8a71b: 40ee46ac-6510-40a2-6992-247c602f8fc0
+    - 988f011a-a6e3-48fd-99f1-1612c0ff0206: faf4a9fa-9164-42b4-6d10-fa275ddb01a6
+    - 99a34036-60a6-4a9b-81ba-a931709411b4: 5c8d2eb5-a059-4976-64a1-cb822d2a04bb
+    - 9a3b4ff6-e473-4863-8450-361826432b25: 985417a9-3982-4289-8717-0357aa43b809
+    - 9c7d1dea-61d5-4718-8675-ff2846d8c771: 217f389c-5d4a-4c5c-9530-566eaad82a05
+    - 9d8cfbf9-c3e0-4d5c-b266-d15fe9be2e34: c24cd9be-01aa-4d66-94ed-cac5f9bb6030
+    - a18140a8-8ed2-4c6f-acd3-ec23aaf66b9d: 1de36524-2ce9-4325-665f-c00512062ea5
+    - a1f5de8a-52d7-4705-ab76-7ee61fcd32b2: 6af342af-4193-4188-4a0c-e017a2064ee0
+    - a25d9d91-269b-49da-baf2-8d006048bbde: 99631761-f72a-451d-8c46-2332316eeac3
+    - a520f375-e13a-4ce2-a0c1-950b978e6e02: 88c71d0b-fb72-46e1-5c65-68cb36503e37
+    - a58d1b82-36a5-44ba-8916-feb898d9e091: 6e9ee2bf-03b3-4065-7988-89f7a7a85133
+    - a671dbbf-205d-4417-8e63-dfb1210fdf09: 4e942f70-c0fc-43a8-99d7-7e2181560c5a
+    - a6e21853-dd0f-4a5f-8b64-cdc541800015: fcfd02d2-0432-4fb9-7c7d-f47b35a06a00
+    - a726750f-f32a-41db-bfc2-a8bf8344d313: 6ed0268a-251d-4cb0-bcdc-2d47dd9a4707
+    - a95b2317-bbc0-4377-8a69-9c6fddc74443: fa6ace52-99d0-41bb-6019-39afd9b81e17
+    - aaf20592-a21e-4e31-8161-98517ecd0f02: e31c41bd-e12e-454e-49b2-5ab1464c9c39
+    - af5a3399-6453-4d3e-9888-264e5e69baef: f70aa91f-5005-471b-4a8d-b0edf7f672bb
+    - b1783154-37a7-4eb2-a9a9-c7db08a256a6: 3f9d4816-e1e2-4dec-7a8d-58a964e0a441
+    - b290e29b-40c5-4b7a-9c37-b0b4b86a2b65: 2a080f16-8aa6-4a23-8686-cd63016b6e47
+    - b301bdbe-cbab-4e7a-b2e0-7ce436527f1a: 09df580e-ccf7-4f46-68bd-1f0b809fa027
+    - b36d1edf-6329-4613-91b9-e9fd0222cb3e: 26dc67d2-f9f9-449a-7f31-5b119690680d
+    - b5c0879f-6482-41a4-b7ba-d9c24bcdada7: 76e18d8d-18b5-4dfa-97a9-6fd8dd8544c2
+    - b6b2b8a7-97fd-46d3-a3bb-568b9ad41c68: f71ca437-d7ec-4524-7a13-a9db996cd545
+    - ba674209-ca53-4b9d-ac00-8812e0f0883b: 66d838a0-e6b9-4d53-478b-0505308372ab
+    - bb1f705e-64fa-456c-874c-3bea4416034d: ec093c19-0e2b-436c-4e26-167c77bd45f9
+    - bc1106f6-eba3-4109-ac27-317fa2c1711b: f224aefd-4a78-4f19-82c1-b81b03497cd5
+    - bf0aebd8-94bd-4fb6-bd6b-af2fc4e02d78: 9de9ec2e-add5-4f80-50fc-5aa405d885d5
+    - bfa4125b-b304-4034-b3d6-7cc006f25402: 58ae543a-2fa4-4412-5573-8ce279a2406a
+    - c29bc930-05bb-4be2-b79a-5d909657195c: 1ccae9f3-cfb1-4fca-69a2-9ec420486f4a
+    - c81bd4d7-eb42-46de-b850-6670d7c48277: 9c2af7fa-aab3-402e-56fa-fe3b23d52cb7
+    - ccd879f9-1d49-4aa8-8a26-2ad00ee95bd5: 08e2158b-02d6-4f94-5978-9af80a49bf33
+    - d2c4d283-00ee-4d57-b2d9-6203eabc5738: ee751f4f-8959-4156-4c84-f60e28883a58
+    - dbe0cdd0-e0d5-45ac-b194-a058b69c5a9f: 259e6f26-2ddb-4cd1-6a57-b21264017372
+    - dd3fbc4d-3263-4cf9-8768-0344c9bb0b60: ec86f517-3980-4cbb-7cc1-d31aaff0b94b
+    - e4c0b3bb-eb50-4d68-b227-9d34a11548e5: 7ddf99f7-50b7-4bd3-499c-5b4705f30332
+    - ee25523d-0212-4687-9c3f-003be43ad97d: 0db02960-ff41-4067-9f2d-1cd65556880d
+    - ee7bcb70-24ff-4287-be1c-1440db9c2baf: a3873f96-f175-41fd-b48d-2e2214a5927a
+    - f332226a-d1e9-4bf5-8a0b-ad09dce72d81: f2e6ea18-aa4a-44e0-4469-cbb0f2ff98f5
+    - f4f735f6-37ef-4c38-a13e-d12aa490fd0e: 32a9bac2-cccb-49c0-7251-9551a3328fd9
+    - f55c5df7-7880-4d87-916f-236edec8e2a9: 7963d4d3-92a0-41ee-502b-89dc96f0f78c
+    - fca478fe-8108-49d7-b849-f83386d2298f: b4afbbf2-3c09-40cf-7e94-373099b04497
+  Name: RemoteServiceGateway
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> a6e21853-dd0f-4a5f-8b64-cdc541800015
+  Components:
+    []
 - !<SceneObject/b22d97e6-4c06-4135-af29-d26adb2b9d86>
   PrefabRemaps:
     []
@@ -2315,6 +2518,7 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> 98b6caf3-4fe5-43ab-ad95-91e2e1cca3ef
+    - !<own> 7bcb0cd5-2365-40cc-9ab6-0c1102f27cce
   Components:
     - !<own> d429ea89-0f26-4249-a885-2235d83f2492
     - !<own> 9fd7f172-545f-4ca2-b67d-b0a22665eae2
