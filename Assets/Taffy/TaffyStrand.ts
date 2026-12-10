@@ -50,6 +50,7 @@ export class TaffyStrand {
   materialDetected = false;
   color = new vec3(0, 0.94, 1);
   lastPluckP = 0.5;
+  lastPluckSide = vec3.up();
 
   start: StrandEnd;
   end: StrandEnd | null = null;
@@ -191,6 +192,7 @@ export class TaffyStrand {
 
   pluck(p: number, amplitude: number, side: vec3): void {
     this.lastPluckP = Math.max(0.03, Math.min(0.97, p));
+    this.lastPluckSide = side;
     this.plucks.push({ at: getTime(), p: this.lastPluckP, amplitude, side });
     if (this.plucks.length > MAX_PLUCKS) this.plucks.shift();
     this.energy = 1.7;

@@ -4,6 +4,7 @@ import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
 import { MaterialDetector, SurfaceAppearance } from "./MaterialDetector";
 import { TaffyCursor } from "./TaffyCursor";
+import { noteName, TaffyNotes } from "./TaffyNotes";
 import type { StrandEnd } from "./TaffyGeometry";
 import { StrandTuning, TaffyStrand } from "./TaffyStrand";
 
@@ -98,6 +99,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private session: HitTestSession | null = null;
   private editor = false;
   private hint: TaffyCursor | null = null;
+  private notes: TaffyNotes | null = null;
 
   private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
@@ -133,6 +135,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       this.bindHands();
     }
     this.hint = new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject);
+    this.notes = new TaffyNotes(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
   }
 
@@ -508,10 +511,12 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     state.holding = null;
     state.cursor.hide();
     const length = strand.length;
+    const middle = strand.pointAt(0.5);
     strand.retract(this.cameraPosition());
     // Longer pulls ring lower, like a longer string; the synth snaps it to the current scale.
     const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
-    this.playNote(strand, frequency, Math.min(1, 0.35 + 0.65 * Math.min(1, length / this.maxPullCm)));
+    const velocity = Math.min(1, 0.35 + 0.65 * Math.min(1, length / this.maxPullCm));
+    this.playNote(strand, frequency, velocity, middle);
   }
 
   private finishBend(state: HandState, amplitude: number): void {
@@ -530,13 +535,16 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private playPluck(strand: TaffyStrand, p: number, velocity: number): void {
     const segment = Math.max(2, p * strand.length);
     const frequency = Math.max(80, Math.min(1500, this.referenceHz * (20 / segment)));
-    print(`[TaffyPull] Pluck ${segment.toFixed(1)} cm from the surface: ${frequency.toFixed(0)} Hz, ${strand.material}`);
-    this.playNote(strand, frequency, velocity);
+    const played = this.playNote(strand, frequency, velocity, strand.pointAt(p));
+    print(`[TaffyPull] Pluck ${segment.toFixed(1)} cm from the surface: ${played.toFixed(0)} Hz (${noteName(played)}), `
+      + strand.material);
   }
 
-  private playNote(strand: TaffyStrand, frequency: number, velocity: number): void {
-    if (!this.synth) return;
-    this.synth.triggerNote(frequency, velocity, strand.material, false, false);
+  // Plays the note and bursts note symbols from `at`; returns the frequency actually played.
+  private playNote(strand: TaffyStrand, frequency: number, velocity: number, at: vec3): number {
+    const played = this.synth ? this.synth.triggerNote(frequency, velocity, strand.material, false, false) : frequency;
+    this.notes?.burst(at, strand.lastPluckSide, strand.color, noteName(played), velocity);
+    return played;
   }
 
   // ---------- Surface appearance ----------
@@ -587,6 +595,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private update(dt: number): void {
     if (!this.editor) for (const state of this.hands) this.updateHand(state, dt);
     this.updateHint();
+    this.notes?.update(dt);
     if (dt <= 0) return;
     for (let i = this.strands.length - 1; i >= 0; i--) {
       const strand = this.strands[i];

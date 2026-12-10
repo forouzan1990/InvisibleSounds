@@ -141,7 +141,8 @@ export class TaffyGeometry {
         v[0] = position.x; v[1] = position.y; v[2] = position.z;
         v[3] = n.x; v[4] = n.y; v[5] = n.z;
         v[6] = tipness; v[7] = membrane;
-        this.patchUV(surface, radial, restRadius * membrane, v);
+        // The cone keeps a wide slice of the surface image instead of collapsing onto its centre.
+        this.patchUV(surface, radial, restRadius * Math.pow(membrane, 0.55), v);
         this.builder.setVertexInterleaved(r * columns + s, v);
       }
     }
