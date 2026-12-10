@@ -13,6 +13,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   @input sourceCameraObject!: SceneObject;
   @input instrumentRoot!: SceneObject;
   @input material!: Material;
+  @input liquidMaterial!: Material;
 
   private readonly drums = new DrumManager();
   private readonly stroke: SurfacePoint[] = [];
@@ -32,8 +33,8 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   }
   private start(): void {
     const source = this.sourceCameraObject?.getComponent("Component.Camera");
-    if (!source?.renderTarget || !this.instrumentRoot || !this.material) {
-      print("[Resonance Pools] Missing camera render target, material, or instrument root.");
+    if (!source?.renderTarget || !this.instrumentRoot || !this.material || !this.liquidMaterial?.mainPass) {
+      print("[Resonance Pools] Missing camera render target, materials, or instrument root.");
       return;
     }
 
@@ -58,13 +59,14 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     target.clearColor = new vec4(0.026, 0.067, 0.093, 1);
     this.camera.enableClearDepth = true;
 
-    this.view = new DrumRenderer(surface, layer, this.material);
+    this.view = new DrumRenderer(surface, layer, this.material, this.liquidMaterial);
     this.originalInstrumentEnabled = this.instrumentRoot.enabled;
     this.instrumentRoot.enabled = false;
     this.createEvent("TouchStartEvent").bind(event => this.press(event.getTouchId(), event.getTouchPosition()));
     this.createEvent("TouchMoveEvent").bind(event => this.move(event.getTouchId(), event.getTouchPosition()));
     this.createEvent("TouchEndEvent").bind(event => this.release(event.getTouchId(), event.getTouchPosition()));
     this.createEvent("KeyPressEvent").bind(event => this.key(event.key));
+    this.createEvent("UpdateEvent").bind(() => this.view.update(getTime()));
     print("[Resonance Pools] Desktop ready");
     const center = this.surfacePoint(new vec2(0.5, 0.5));
     const edgeX = this.surfacePoint(new vec2(0.75, 0.5));
@@ -85,7 +87,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   }
   private key(key: Keys): void {
     if (key === Keys.R) this.reset();
-    if (key === Keys.Z) this.view.toggleZoneGuides();
+    if (key === Keys.Z) this.view.toggleSurfaceGuides();
   }
   private surfacePoint(screen: vec2): vec3 | null {
     if (screen.x < 0 || screen.x > 1 || screen.y < 0 || screen.y > 1) return null;
@@ -141,6 +143,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
         const start = this.pressPoint!;
         const hit = this.drums.hit(point);
         if (hit && hit.drum === this.pressedDrum && Math.hypot(point.x - start.x, point.z - start.z) <= CLICK_SLOP_CM) {
+          this.view.strike(hit.drum, hit.local, getTime());
           print("[Resonance Pools] hit " + JSON.stringify({ drumId: hit.drum.id, note: hit.note, localHitCm: hit.local }));
         }
       } else {

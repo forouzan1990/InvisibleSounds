@@ -1,8 +1,9 @@
-import { DRUM_NOTES, MAX_DRUMS } from "./DrumManager";
+import { MAX_DRUMS } from "./DrumManager";
 import type { Drum } from "./DrumManager";
 import type { SurfacePoint } from "./CircleRecognition";
 
 const SIDES = 64;
+const IMPACT_UNIFORMS = ["impact0", "impact1", "impact2", "impact3", "impact4", "impact5"];
 
 function meshBuilder(): MeshBuilder {
   const builder = new MeshBuilder([
@@ -77,7 +78,12 @@ function gridMesh(): RenderMesh {
   return finishMesh(vertices, indices);
 }
 
-type DrumVisual = { root: SceneObject; debug: SceneObject };
+type DrumVisual = {
+  object: SceneObject;
+  pass: PassPropertyOverrides;
+  drum: Drum | null;
+  nextImpact: number;
+};
 type TrailVisual = { object: SceneObject; visual: RenderMeshVisual; builder: MeshBuilder; width: number };
 
 export class DrumRenderer {
@@ -86,9 +92,16 @@ export class DrumRenderer {
   private readonly trailVertices: number[] = [];
   private readonly trailIndices: number[] = [];
   private readonly surfaceGuides: SceneObject[];
-  private debugZones = true;
+  private readonly impact = vec4.zero();
+  private readonly inactiveImpact = vec4.zero();
+  private showGuides = true;
 
-  constructor(private readonly surface: SceneObject, private readonly layer: LayerSet, private readonly material: Material) {
+  constructor(
+    private readonly surface: SceneObject,
+    private readonly layer: LayerSet,
+    private readonly material: Material,
+    private readonly liquidMaterial: Material
+  ) {
     const plane: number[] = [];
     for (const [x, z] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) vertex(plane, x, z);
     const ground = this.visual(surface, "Flat surface", new vec4(0.026, 0.067, 0.093, 1), 0);
@@ -102,39 +115,57 @@ export class DrumRenderer {
     this.surfaceGuides = [grid.getSceneObject(), marker.getSceneObject()];
 
     const disc = discMesh();
-    const halo = ringMesh([1.025], 0.093);
-    const rim = ringMesh([1], 0.028);
-    const debugRadii = DRUM_NOTES.slice(1).map((_note, i) => (i + 1) / DRUM_NOTES.length);
-    const debug = ringMesh(debugRadii, 0.014);
     for (let i = 0; i < MAX_DRUMS; i++) {
-      const root = global.scene.createSceneObject(`Membrane slot ${i + 1}`);
-      root.setParent(surface);
-      this.visual(root, "Membrane", new vec4(0.035, 0.235, 0.30, 1), 0.02).mesh = disc;
-      this.visual(root, "Rim halo", new vec4(0.02, 0.37, 0.43, 0.64), 0.05).mesh = halo;
-      this.visual(root, "Rim", new vec4(0.31, 0.96, 0.90, 1), 0.08).mesh = rim;
-      const zones = this.visual(root, "Radial zone guides", new vec4(0.25, 0.83, 0.82, 0.78), 0.09);
-      zones.mesh = debug;
-      this.slots.push({ root, debug: zones.getSceneObject() });
-      root.enabled = false;
+      const object = global.scene.createSceneObject(`Liquid membrane ${i + 1}`);
+      object.setParent(surface);
+      object.layer = layer;
+      const visual = object.createComponent("Component.RenderMeshVisual");
+      visual.mesh = disc;
+      visual.mainMaterial = liquidMaterial;
+      const slot = { object, pass: visual.mainPassOverrides, drum: null, nextImpact: 0 };
+      this.slots.push(slot);
+      this.clearImpacts(slot);
+      object.enabled = false;
     }
     this.trails.push(this.makeTrail("Trail halo", new vec4(0.02, 0.64, 0.73, 0.36), 0.54, 0.34));
     this.trails.push(this.makeTrail("Trail core", new vec4(0.57, 1, 0.93, 1), 0.18, 0.39));
   }
   public showDrum(slot: number, drum: Drum): void {
     const view = this.slots[slot];
-    view.root.getTransform().setLocalPosition(new vec3(drum.center.x, 0.12, drum.center.z));
-    view.root.getTransform().setLocalScale(new vec3(drum.radius, 1, drum.radius));
-    view.debug.enabled = this.debugZones;
-    view.root.enabled = true;
+    view.drum = drum;
+    view.object.getTransform().setLocalPosition(new vec3(drum.center.x, 0.14, drum.center.z));
+    view.object.getTransform().setLocalScale(new vec3(drum.radius, 1, drum.radius));
+    view.object.enabled = true;
   }
-  public toggleZoneGuides(): void {
-    this.debugZones = !this.debugZones;
-    for (const slot of this.slots) slot.debug.enabled = this.debugZones;
-    for (const guide of this.surfaceGuides) guide.enabled = this.debugZones;
+  public update(time: number): void {
+    if (this.slots[0].drum) this.liquidMaterial.mainPass.effectTime = time;
+  }
+  public strike(drum: Drum, local: SurfacePoint, time: number): void {
+    const slot = this.slots.find(view => view.drum === drum);
+    if (!slot) return;
+    // The shared disc's UV maps its radius to one in the shader.
+    this.impact.x = local.x / drum.radius;
+    this.impact.y = local.z / drum.radius;
+    this.impact.z = time;
+    this.impact.w = 1;
+    slot.pass[IMPACT_UNIFORMS[slot.nextImpact]] = this.impact;
+    slot.nextImpact = (slot.nextImpact + 1) % IMPACT_UNIFORMS.length;
+  }
+  public toggleSurfaceGuides(): void {
+    this.showGuides = !this.showGuides;
+    for (const guide of this.surfaceGuides) guide.enabled = this.showGuides;
   }
   public clear(): void {
-    for (const slot of this.slots) slot.root.enabled = false;
+    for (const slot of this.slots) {
+      slot.object.enabled = false;
+      slot.drum = null;
+      this.clearImpacts(slot);
+    }
     this.showTrail([]);
+  }
+  private clearImpacts(slot: DrumVisual): void {
+    slot.nextImpact = 0;
+    for (const uniform of IMPACT_UNIFORMS) slot.pass[uniform] = this.inactiveImpact;
   }
   public showTrail(points: readonly SurfacePoint[]): void {
     for (const trail of this.trails) {

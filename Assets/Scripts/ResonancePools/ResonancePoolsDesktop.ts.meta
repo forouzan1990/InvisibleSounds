@@ -30,6 +30,7 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     instrumentRoot: false
+    liquidMaterial: false
     material: false
     sourceCameraObject: false
   ScriptTypesHidden:
@@ -44,6 +45,7 @@
     - sourceCameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       instrumentRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       material: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      liquidMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
@@ -51,3 +53,4 @@
     - // @input SceneObject sourceCameraObject
     - // @input SceneObject instrumentRoot
     - // @input Asset.Material material
+    - // @input Asset.Material liquidMaterial

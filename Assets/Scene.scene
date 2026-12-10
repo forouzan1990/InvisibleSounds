@@ -1030,6 +1030,7 @@
       sourceCameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
       instrumentRoot: !<reference.SceneObject> bc434a40-60e7-435c-921e-39b339d857d7
       material: !<reference.Material> c0584664-d53f-4345-a8c9-0331193a4daf
+      liquidMaterial: !<reference.Material> 8c68b24a-aa97-4e14-9618-ae6a96f44034
   ScriptTypes:
     "":
       {}

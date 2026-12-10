@@ -1,0 +1,489 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: 0.0
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: 0.0
+        ScriptName:
+          String: effectTime
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Effect Time
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: -310
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Effect Time
+    Node1:
+      DependencyIndex: 1
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact0
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 1
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: -205
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 1
+    Node2:
+      DependencyIndex: 2
+      LevelID: 3
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact1
+        SortIndex:
+          Variable: 2
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 2
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: -100
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 2
+    Node3:
+      DependencyIndex: 3
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact2
+        SortIndex:
+          Variable: 3
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 3
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: 5
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 3
+    Node4:
+      DependencyIndex: 4
+      LevelID: 5
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact3
+        SortIndex:
+          Variable: 4
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 4
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: 110
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 4
+    Node5:
+      DependencyIndex: 5
+      LevelID: 6
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact4
+        SortIndex:
+          Variable: 5
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 5
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: 215
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 5
+    Node6:
+      DependencyIndex: 6
+      LevelID: 7
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 0
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: impact5
+        SortIndex:
+          Variable: 6
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Impact 6
+        Tooltip:
+          String: ""
+      PositionX: -313
+      PositionY: 320
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Impact 6
+    Node7:
+      DependencyIndex: 7
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            input_float effectTime;
+            input_vec4 impact0;
+            input_vec4 impact1;
+            input_vec4 impact2;
+            input_vec4 impact3;
+            input_vec4 impact4;
+            input_vec4 impact5;
+            output_vec4 result;
+
+            // Return the crest, signed slope and short-lived highlight.
+            vec3 ripple(vec2 p, vec4 impact)
+            {
+                float age = effectTime - impact.z;
+                if (impact.w < 0.5 || age < 0.0 || age > 1.55)
+                {
+                    return vec3(0.0);
+                }
+
+                float distanceToImpact = length(p - impact.xy);
+                float offset = distanceToImpact - 1.45 * age;
+                float leading = 1.0 - smoothstep(0.010, 0.055, abs(offset));
+                float trailing = 1.0 - smoothstep(0.012, 0.070, abs(offset + 0.14));
+                float trough = 1.0 - smoothstep(0.018, 0.075, abs(offset + 0.055));
+                float decay = 1.0 - smoothstep(0.06, 1.55, age);
+                float glow = (1.0 - smoothstep(0.0, 0.23, age))
+                    * (1.0 - smoothstep(0.018, 0.22, distanceToImpact));
+                return vec3(leading + trailing * 0.43, leading - trough, 0.0) * decay
+                    + vec3(0.0, 0.0, glow);
+            }
+
+            void main()
+            {
+                vec2 point = system.getSurfaceUVCoord0() * 2.0 - 1.0;
+                float radius = length(point);
+                vec3 waves = ripple(point, impact0) + ripple(point, impact1)
+                    + ripple(point, impact2) + ripple(point, impact3)
+                    + ripple(point, impact4) + ripple(point, impact5);
+
+                // Wave slopes bend the surface pattern without moving or tessellating the mesh.
+                vec2 flowed = point + vec2(0.085, -0.052) * clamp(waves.y, -1.0, 1.0);
+                float time = effectTime * 0.72;
+                float current = sin(flowed.x * 7.5 + flowed.y * 5.0 + time
+                    + 0.9 * sin(flowed.y * 5.9 - time * 0.81));
+                float drift = sin(flowed.x * 4.2 - flowed.y * 9.0 + time * 0.56);
+                float gradient = clamp(0.48 + 0.34 * flowed.x - 0.25 * flowed.y
+                    + 0.12 * current, 0.0, 1.0);
+                vec3 cyan = vec3(0.038, 0.66, 0.79);
+                vec3 violet = vec3(0.37, 0.14, 0.72);
+                vec3 liquid = mix(cyan, violet, gradient) * (0.53 + 0.18 * current + 0.08 * drift);
+                float rim = smoothstep(0.949, 0.985, radius);
+                float crest = clamp(waves.x * 0.76, 0.0, 1.0);
+                float glow = clamp(waves.z, 0.0, 1.0);
+                vec3 color = liquid + vec3(0.40, 0.72, 0.98) * crest
+                    + vec3(0.57, 0.59, 0.99) * glow
+                    + mix(vec3(0.40, 0.92, 0.99), vec3(0.72, 0.53, 1.0), gradient) * rim * 0.87;
+                float alpha = clamp(0.59 + 0.09 * drift + crest * 0.28 + glow * 0.27 + rim * 0.37, 0.0, 1.0);
+                result = vec4(clamp(color, 0.0, 1.0), alpha);
+            }
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Custom Code
+        UseExternalFile:
+          Variable: false
+        effectTime:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: 0.0
+        impact0:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        impact1:
+          Connection0:
+            NodeLevelID: 3
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        impact2:
+          Connection0:
+            NodeLevelID: 4
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        impact3:
+          Connection0:
+            NodeLevelID: 5
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        impact4:
+          Connection0:
+            NodeLevelID: 6
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        impact5:
+          Connection0:
+            NodeLevelID: 7
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 91
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node8:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 8
+      LevelID: 8
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 220
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders
