@@ -96,9 +96,12 @@ export class DesktopPreviewInput extends BaseScriptComponent {
     }
     if (placement.active) {
       const index = MATERIAL_KEYS.indexOf(key);
-      if (this.router.isPlacementEditing() && !this.menuPress && !this.placementPress && index >= 0) {
-        placement.selectMaterial(index);
-        placement.setTool("Place");
+      if (this.router.isPlacementEditing() && !this.menuPress && !this.placementPress) {
+        if (key === Keys.B) placement.toggleMode();
+        if (index >= 0) {
+          placement.selectMaterial(index);
+          placement.setTool("Place");
+        }
       }
       return;
     }
@@ -113,6 +116,10 @@ export class DesktopPreviewInput extends BaseScriptComponent {
   private setFretPoint(point: vec3 | null): void {
     this.fretPoint = point;
     this.router.routeFrettingInput(point, this.fretEnabled);
+  }
+  private updatePlacementAim(point: vec3 | null): void {
+    const outward = this.planeNormal?.uniformScale(-1) ?? vec3.forward();
+    this.router.surfacePlacement.updatePreviewAim(point, outward);
   }
 
   private ensurePreviewPlane(): void {
@@ -153,7 +160,7 @@ export class DesktopPreviewInput extends BaseScriptComponent {
     }
     const point = this.cursorPoint(screen);
     if (this.router.surfacePlacement.active) {
-      if (this.router.isPlacementEditing()) this.router.surfacePlacement.updatePreviewAim(point);
+      if (this.router.isPlacementEditing()) this.updatePlacementAim(point);
       return;
     }
     this.setFretPoint(point);
@@ -176,7 +183,7 @@ export class DesktopPreviewInput extends BaseScriptComponent {
     if (this.router.surfacePlacement.active) {
       if (!this.router.isPlacementEditing()) return;
       this.placementPress = { id, start: point };
-      this.router.surfacePlacement.updatePreviewAim(point);
+      this.updatePlacementAim(point);
       return;
     }
 
@@ -199,7 +206,7 @@ export class DesktopPreviewInput extends BaseScriptComponent {
 
   private move(id: number, screen: vec2): void {
     if (this.placementPress?.id === id) {
-      this.router.surfacePlacement.updatePreviewAim(this.router.getPreviewMenuHit(screen) ? null : this.cursorPoint(screen));
+      this.updatePlacementAim(this.router.getPreviewMenuHit(screen) ? null : this.cursorPoint(screen));
       return;
     }
     if (this.menuPress?.id === id) {
@@ -234,7 +241,7 @@ export class DesktopPreviewInput extends BaseScriptComponent {
       const start = this.placementPress.start;
       this.placementPress = null;
       const point = this.router.getPreviewMenuHit(screen) ? null : this.cursorPoint(screen);
-      this.router.surfacePlacement.updatePreviewAim(point);
+      this.updatePlacementAim(point);
       if (point && start.distance(point) <= 1.6) this.router.surfacePlacement.confirm();
       return;
     }

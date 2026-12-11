@@ -55,5 +55,5 @@
     - // @input AssignableType_1 synthEngine
     - // @input AssignableType_2 bridgeController
     - // @input AssignableType_3 bridgeVisualizer
-    - '// @input bool spawnDefaultDemoAnchors = true {"hint":"Spawn five playable material anchors 45 cm in front of the camera on startup"}'
+    - '// @input bool spawnDefaultDemoAnchors {"hint":"Spawn five playable material anchors 45 cm in front of the camera on startup"}'
     - '// @input SceneObject cameraObject {"hint":"Optional Camera SceneObject used to position initial demo anchors in front of user"}'

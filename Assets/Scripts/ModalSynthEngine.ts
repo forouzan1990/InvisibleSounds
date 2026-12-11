@@ -4,6 +4,8 @@
  */
 import { bridgeNoteHz } from "./TensionBridgeController";
 import type { BridgeLink } from "./TensionBridgeController";
+import { MASTER_TARGET_POWER, MAX_AUDIO_VOICES } from "./AudioLimits";
+import { TOM_SAMPLE_RATE, TomSampleBank } from "./ResonancePools/TomSampleBank";
 
 export type MaterialPreset = "WOOD" | "GLASS" | "METAL" | "FABRIC" | "PLASTIC";
 export type ScaleMood = "PENTATONIC" | "LYDIAN" | "DORIAN";
@@ -35,6 +37,8 @@ interface ModalVoice {
   bridge: BridgeLink | null;
   pitchScale: number;
   targetPitchScale: number;
+  tomNote: number;
+  tomStrong: boolean;
 }
 export type LoopState = "idle" | "recording" | "playing" | "overdubbing" | "paused";
 export interface LoopStepEvent {
@@ -49,8 +53,6 @@ export interface LoopStepEvent {
 }
 export const LOOP_STEPS = 16;
 const MOODS: readonly ScaleMood[] = ["PENTATONIC", "LYDIAN", "DORIAN"];
-// Leave headroom for the RMS detector to settle during a sudden burst.
-const MASTER_TARGET_POWER = 10 ** (-13.5 / 10);
 const INSTRUMENT_PROFILES: Record<MaterialPreset, InstrumentProfile> = {
   WOOD: { ratios: [1, 2.98, 5.85], cutoffBaseHz: 900, cutoffRangeHz: 3000, durationSec: 1.35 },
   GLASS: { ratios: [1, 2.01, 3.83], cutoffBaseHz: 2200, cutoffRangeHz: 4300, durationSec: 2.4 },
@@ -89,7 +91,6 @@ export class ModalSynthEngine extends BaseScriptComponent {
   private audioControl: AudioOutputProvider;
   private frameBuffer: Float32Array;
   private voices: ModalVoice[] = [];
-  private readonly MAX_VOICES = 6;
   private loopState: LoopState = "idle";
   private resumeState: LoopState = "idle";
   private readonly loopSteps: LoopStepEvent[][] = Array.from({ length: LOOP_STEPS }, () => []);
@@ -107,6 +108,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
   private bedEnergyEnvelope: number = 0;
   private masterPower: number = 0;
   private masterGain: number = 1;
+  private tomBank: TomSampleBank | null = null;
   onAwake(): void {
     this.initVoicePool();
     this.initAudioOutput();
@@ -114,7 +116,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   private initVoicePool(): void {
     const stealSamples = Math.floor(this.sampleRate * 0.04); // 40ms anti-click fade
-    for (let i = 0; i < this.MAX_VOICES; i++) {
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
       this.voices.push({
         active: false,
         fromLoop: false,
@@ -135,7 +137,9 @@ export class ModalSynthEngine extends BaseScriptComponent {
         lpAlpha: 0.4,
         bridge: null,
         pitchScale: 1,
-        targetPitchScale: 1
+        targetPitchScale: 1,
+        tomNote: -1,
+        tomStrong: false
       });
     }
   }
@@ -170,6 +174,29 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   public triggerFrettedNote(bridge: BridgeLink, rawFreq: number, velocity: number): void {
     this.playNote(this.quantizeToScale(rawFreq), velocity, "GLASS", false, false, bridge);
+  }
+  public setTomBank(bank: TomSampleBank | null): void {
+    this.clearTomVoices();
+    this.tomBank = bank;
+  }
+  public clearTomVoices(): void {
+    for (const voice of this.voices) {
+      if (voice.active && voice.tomNote >= 0) voice.active = false;
+    }
+  }
+  public triggerTom(note: number, strong: boolean): void {
+    const bank = this.tomBank;
+    if (!bank) return;
+    const voice = this.voices[this.nextVoiceIndex()];
+    voice.stealFadeSamples = voice.active ? Math.ceil(this.sampleRate * 0.003) : 0;
+    voice.active = true;
+    voice.fromLoop = false;
+    voice.bridge = null;
+    voice.ageSamples = 0;
+    voice.releaseSamples = 0;
+    voice.endSamples = Math.ceil(bank.end(note) * this.sampleRate / TOM_SAMPLE_RATE);
+    voice.tomNote = note;
+    voice.tomStrong = strong;
   }
   private playNote(
     freq: number, velocity: number, material: MaterialPreset, isPercussive: boolean, fromLoop: boolean,
@@ -291,7 +318,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
   }
   public getActiveVoiceCount(): number {
     let count = 0;
-    for (let i = 0; i < this.MAX_VOICES; i++) {
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
       if (this.voices[i].active) count++;
     }
     return count;
@@ -328,6 +355,18 @@ export class ModalSynthEngine extends BaseScriptComponent {
   // =========================================================================
   // VOICE ALLOCATION & ANTI-FATIGUE FILTER SETUP
   // =========================================================================
+  private nextVoiceIndex(): number {
+    let oldestIndex = 0;
+    let oldestAge = -1;
+    for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
+      if (!this.voices[i].active) return i;
+      if (this.voices[i].ageSamples > oldestAge) {
+        oldestAge = this.voices[i].ageSamples;
+        oldestIndex = i;
+      }
+    }
+    return oldestIndex;
+  }
   private allocateAndStartVoice(
     freq: number,
     velocity: number,
@@ -336,19 +375,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
     fromLoop: boolean,
     bridge: BridgeLink | null
   ): void {
-    // 1. Find an inactive voice or steal the oldest active voice
-    let chosenIdx = -1;
-    let oldestAge = -1;
-    for (let i = 0; i < this.MAX_VOICES; i++) {
-      if (!this.voices[i].active) {
-        chosenIdx = i;
-        break;
-      }
-      if (this.voices[i].ageSamples > oldestAge) {
-        oldestAge = this.voices[i].ageSamples;
-        chosenIdx = i;
-      }
-    }
+    const chosenIdx = this.nextVoiceIndex();
     const voice = this.voices[chosenIdx];
     const profile = INSTRUMENT_PROFILES[material];
     const velocitySquared = velocity * velocity;
@@ -359,6 +386,7 @@ export class ModalSynthEngine extends BaseScriptComponent {
     // Fade in a replacement voice without increasing polyphony.
     voice.stealFadeSamples = voice.active ? voice.stealFadeTotal : 0;
     voice.active = true;
+    voice.tomNote = -1;
     voice.fromLoop = fromLoop;
     voice.releaseSamples = 0;
     voice.ageSamples = 0;
@@ -468,6 +496,9 @@ export class ModalSynthEngine extends BaseScriptComponent {
     const gainRelease = 1 - Math.exp(-1 / (0.25 * this.sampleRate));
     const bendSmoothing = 1 - Math.exp(-1 / (0.018 * this.sampleRate));
     const maxBridgePhaseStep = 5600 * twoPiOverSr;
+    const tomBank = this.tomBank;
+    const tomStep = TOM_SAMPLE_RATE / this.sampleRate;
+    const tomFadeSamples = Math.ceil(0.003 * this.sampleRate);
     for (const voice of this.voices) {
       const bridge = voice.bridge;
       if (!voice.active || !bridge) continue;
@@ -482,9 +513,16 @@ export class ModalSynthEngine extends BaseScriptComponent {
       }
       // 2. Sum the active instruments.
       let mix = 0.0;
-      for (let v = 0; v < this.MAX_VOICES; v++) {
+      for (let v = 0; v < MAX_AUDIO_VOICES; v++) {
         const voice = this.voices[v];
         if (!voice.active) continue;
+        if (voice.tomNote >= 0 && tomBank) {
+          const sample = tomBank.sample(voice.tomNote, voice.ageSamples * tomStep, voice.tomStrong);
+          const fade = voice.stealFadeSamples > 0 ? 1 - voice.stealFadeSamples-- / tomFadeSamples : 1;
+          mix += sample * fade;
+          if (++voice.ageSamples >= voice.endSamples) voice.active = false;
+          continue;
+        }
         const tSec = voice.ageSamples / this.sampleRate;
         const rawSample = this.renderInstrument(voice, tSec, bendSmoothing, maxBridgePhaseStep);
         // Anti-Fatigue One-Pole Warm Low-Pass Filter

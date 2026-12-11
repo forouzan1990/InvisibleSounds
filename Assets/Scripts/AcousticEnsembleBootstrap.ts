@@ -37,7 +37,7 @@ export class AcousticEnsembleBootstrap extends BaseScriptComponent implements Mo
   @hint(
     "Spawn five playable material anchors 45 cm in front of the camera on startup"
   )
-  spawnDefaultDemoAnchors: boolean = true;
+  spawnDefaultDemoAnchors: boolean = false;
   @input
   @hint("Optional Camera SceneObject used to position initial demo anchors in front of user")
   cameraObject!: SceneObject;
@@ -117,16 +117,19 @@ export class AcousticEnsembleBootstrap extends BaseScriptComponent implements Mo
     return !this.bridgeController.getAnchors().some(anchor => anchor !== ignore &&
       anchor.sceneObject.getTransform().getWorldPosition().distance(position) < 3.5);
   }
-  public placeSurfaceAnchor(position: vec3, material: MaterialPreset): boolean {
+  public placeSurfaceAnchor(position: vec3, material: MaterialPreset, rotation?: quat): boolean {
     if (this.placedAnchors.size >= MAX_PLACED_ANCHORS || !this.canPositionAnchor(position)) return false;
     const id = `surface_anchor_${++this.placementSerial}`;
     const anchor = this.registerPhysicalAnchor(id, id, position, material, ANCHOR_PRESETS[material].pitch);
+    if (rotation) anchor.sceneObject.getTransform().setWorldRotation(rotation);
     this.placedAnchors.set(id, anchor);
     return true;
   }
-  public moveSurfaceAnchor(anchor: AnchorNode, position: vec3): boolean {
+  public moveSurfaceAnchor(anchor: AnchorNode, position: vec3, rotation?: quat): boolean {
     if (!this.isPlacedAnchor(anchor) || !this.canPositionAnchor(position, anchor)) return false;
-    anchor.sceneObject.getTransform().setWorldPosition(position);
+    const transform = anchor.sceneObject.getTransform();
+    transform.setWorldPosition(position);
+    if (rotation) transform.setWorldRotation(rotation);
     return true;
   }
   public removeSurfaceAnchor(anchor: AnchorNode): boolean {
