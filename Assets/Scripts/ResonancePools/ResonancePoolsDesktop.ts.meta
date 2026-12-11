@@ -30,13 +30,16 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     desktopTopDown: false
+    detector: false
     drumOutput: false
     drumSamples: false
     handRouter: false
     instrumentRoot: false
     liquidMaterial: false
     material: false
+    skinMaterial: false
     sourceCameraObject: false
+    synth: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -53,6 +56,9 @@
       drumSamples: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
       drumOutput: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
       handRouter: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      synth: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      detector: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      skinMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       desktopTopDown: false
   ScriptTypes:
     -
@@ -64,5 +70,8 @@
     - // @input Asset.Material liquidMaterial
     - // @input Asset.AudioTrackAsset drumSamples
     - // @input Asset.AudioTrackAsset drumOutput
-    - // @input AssignableType_1 handRouter
+    - '// @input AssignableType_1 handRouter {"hint":"Shares hands with the anchor instrument. Without an active router the drums read the hands themselves."}'
+    - "// @input AssignableType_2 synth {\"hint\":\"Synth that plays the toms; defaults to the router's\"}"
+    - '// @input AssignableType_3 detector {"hint":"Samples the real surface so each drum skin is the surface it was drawn on"}'
+    - '// @input Asset.Material skinMaterial {"hint":"Normal-blend surface material for the drum skin; without it drums use the liquid look"}'
     - '// @input bool desktopTopDown {"hint":"Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera."}'

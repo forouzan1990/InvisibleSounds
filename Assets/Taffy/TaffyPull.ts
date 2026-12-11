@@ -2,7 +2,8 @@ import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/Hand
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
 import { ModalSynthEngine } from "../Scripts/ModalSynthEngine";
 import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
-import { MaterialDetector, SurfaceAppearance } from "./MaterialDetector";
+import { MaterialDetector, SurfaceAppearance, surfaceLight } from "./MaterialDetector";
+import { ResonancePoolsDesktop } from "../Scripts/ResonancePools/ResonancePoolsDesktop";
 import { TaffyCursor } from "./TaffyCursor";
 import { noteName, TaffyNotes } from "./TaffyNotes";
 import type { StrandEnd } from "./TaffyGeometry";
@@ -72,6 +73,10 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @allowUndefined
   @hint("Normal-blend material used to lift the real surface; falls back to the string material")
   rippleMaterial: Material;
+  @input
+  @allowUndefined
+  @hint("Optional drums drawn on surfaces; hands drawing or striking them don't pull strings")
+  drums: ResonancePoolsDesktop;
   @input @hint("Colour strings by the sampled surface colour") colorByMaterial: boolean = true;
 
   @input baseRadiusCm: number = 3.5;
@@ -107,6 +112,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
   private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
+  private drawingDrums = false;
+  private shiftHeld = false;
   private planeOrigin = vec3.zero();
   private planeNormal = vec3.up();
 
@@ -138,6 +145,10 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     } else {
       this.bindHands();
     }
+    if (this.drums) {
+      this.drums.isStringHand = side => this.hands.some(state =>
+        state.hand?.handType === side && (state.holding !== null || state.bending !== null));
+    }
     this.hint = new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     this.notes = new TaffyNotes(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
@@ -162,8 +173,25 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     this.planeOrigin = centre.add(vec3.down().uniformScale(drop));
     const state = this.mouse!;
 
+    this.createEvent("KeyPressEvent").bind(e => {
+      if (e.key === Keys.Shift) this.shiftHeld = true;
+      if (e.key === Keys.D && this.drums && this.mouseTouchId === null) {
+        this.drawingDrums = !this.drawingDrums;
+        print(`[TaffyPull] ${this.drawingDrums ? "Drawing drums: drag a circle on the table" : "Pulling strings"}`);
+      }
+    });
+    this.createEvent("KeyReleaseEvent").bind(e => {
+      if (e.key === Keys.Shift) this.shiftHeld = false;
+    });
     this.createEvent("HoverEvent").bind(e => {
       if (state.holding || state.bending) return;
+      this.drums?.hoverAt(this.planePoint(e.getHoverPosition()));
+      if (this.drawingDrums) {
+        const point = this.planePoint(e.getHoverPosition());
+        if (point) state.cursor.show(point, this.planeNormal, "surface", "Drag a circle to make a drum");
+        else state.cursor.hide();
+        return;
+      }
       const ray = this.screenRay(e.getHoverPosition());
       const picked = ray && this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
       if (picked) {
@@ -171,7 +199,9 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
         return;
       }
       const point = this.planePoint(e.getHoverPosition());
-      if (point) {
+      if (point && this.drums?.drumAt(point)) {
+        state.cursor.show(point, this.planeNormal, "string", "Click to play the drum");
+      } else if (point) {
         this.showSurface(state, point, this.planeNormal);
         this.prefetch(point, this.planeNormal);
       } else {
@@ -197,16 +227,31 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private mouseDown(state: HandState, screen: vec2): void {
     const ray = this.screenRay(screen);
     if (!ray) return;
+    const point = this.planePoint(screen);
+    if (this.drawingDrums) {
+      if (point) {
+        state.cursor.hide();
+        this.drums!.beginStroke(point, this.planeNormal);
+      }
+      return;
+    }
     const picked = this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
     if (picked) {
       this.takeString(state, picked.strand, picked.p, this.closestOnRay(ray, picked.point));
       return;
     }
-    const point = this.planePoint(screen);
+    if (point && this.drums?.strikeAt(point, this.shiftHeld)) {
+      return;
+    }
     if (point) this.startStrand(state, point, this.planeNormal);
   }
 
   private mouseMove(state: HandState, screen: vec2): void {
+    if (this.drawingDrums) {
+      const point = this.planePoint(screen);
+      if (point) this.drums!.extendStroke(point);
+      return;
+    }
     if (state.holding) {
       const point = this.planePoint(screen);
       if (!point) return;
@@ -226,6 +271,13 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   }
 
   private mouseUp(state: HandState, screen: vec2): void {
+    if (this.drawingDrums) {
+      const point = this.planePoint(screen);
+      if (point) this.drums!.extendStroke(point);
+      // One drum per drag; switch back to strings so the next drag plays.
+      if (this.drums!.endStroke()) this.drawingDrums = false;
+      return;
+    }
     if (state.holding) {
       // A mouse can't touch a second surface, so a long drag connects where it ends on the table.
       const point = this.planePoint(screen);
@@ -301,6 +353,14 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       return;
     }
     state.lostAt = null;
+
+    // A hand drawing or striking a drum belongs to the drums until it lets go.
+    if (!state.holding && !state.bending && this.drums?.usesHand(hand.handType)) {
+      state.wasPinching = hand.isPinching();
+      state.lastIndex = null;
+      state.cursor.hide();
+      return;
+    }
 
     const index = hand.indexTip.position;
     const pinchPoint = index.add(hand.thumbTip.position).uniformScale(0.5);
@@ -675,18 +735,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     });
   }
 
-  // The display is additive, so a surface colour becomes a light of the same hue — keep it close
-  // to the real sample so teal stays teal and yellow stays mustard, not neon.
   private toLight(color: vec3): vec3 {
-    const peak = Math.max(color.x, color.y, color.z);
-    if (peak < 0.04) return new vec3(0.75, 0.78, 0.82);
-    const full = color.uniformScale(1 / peak);
-    const grey = (full.x + full.y + full.z) / 3;
-    const saturated = vec3.lerp(new vec3(grey, grey, grey), full, 1.05);
-    const clamp = (v: number) => Math.max(0, Math.min(1, v));
-    const lit = new vec3(clamp(saturated.x), clamp(saturated.y), clamp(saturated.z));
-    // Prefer the true hue over washing toward white.
-    return vec3.lerp(new vec3(1, 1, 1), lit, 0.62);
+    return surfaceLight(color);
   }
 
   // ---------- Frame ----------
@@ -716,13 +766,20 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   // Floats in front of the viewer until the first string is pulled.
   private updateHint(): void {
     if (!this.hint) return;
+    if (this.drums?.hasDrums) {
+      this.hint.hide();
+      this.hint = null;
+      return;
+    }
     const cam = this.cameraObject.getTransform();
     const position = cam.getWorldPosition()
       .add(cam.back.uniformScale(HINT_DISTANCE_CM))
       .add(vec3.down().uniformScale(6));
     const text = this.editor
       ? "Drag on the table to pull a string\nA long drag connects it; click a string to pluck"
-      : "Pinch any surface or object to pull a string\nLet go on another surface to connect it";
+        + (this.drums ? "\nPress D, then drag a circle to draw a drum" : "")
+      : "Pinch any surface or object to pull a string\nLet go on another surface to connect it"
+        + (this.drums ? "\nHold thumb to middle finger and trace a circle for a drum" : "");
     this.hint.showLabel(position, text);
   }
 }

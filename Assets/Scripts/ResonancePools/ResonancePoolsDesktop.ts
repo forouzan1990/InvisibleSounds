@@ -7,16 +7,23 @@ import { DrumAudio } from "./DrumAudio";
 import { DrumHarmony, tomNote } from "./DrumHarmony";
 import { SpatialDrumHands } from "./SpatialDrumHands";
 import type { PoolHand } from "./SpatialDrumHands";
-import type { SurfacePlane } from "./SurfacePlane";
 import { TomSampleBank } from "./TomSampleBank";
 import { WorldSurfaceQuery } from "../WorldSurfaceQuery";
 import { SpatialHandRouter } from "../SpatialHandRouter";
+import { ModalSynthEngine } from "../ModalSynthEngine";
+import { MaterialDetector, surfaceLight } from "../../Taffy/MaterialDetector";
+import type { SkinLook } from "./DrumRenderer";
+import { SurfacePlane } from "./SurfacePlane";
 import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/HandInputData";
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
+
+type Side = "left" | "right";
 
 const SAMPLE_SPACING_CM = 0.45;
 const MAX_STROKE_POINTS = 512;
 const CLICK_SLOP_CM = 1.1;
+const HOVER_HEIGHT_CM = 12;
+const HOVER_REACH = 1.25;
 
 @component
 export class ResonancePoolsDesktop extends BaseScriptComponent {
@@ -26,10 +33,28 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   @input liquidMaterial!: Material;
   @input drumSamples!: AudioTrackAsset;
   @input drumOutput!: AudioTrackAsset;
-  @input handRouter!: SpatialHandRouter;
+  @input
+  @allowUndefined
+  @hint("Shares hands with the anchor instrument. Without an active router the drums read the hands themselves.")
+  handRouter: SpatialHandRouter;
+  @input
+  @allowUndefined
+  @hint("Synth that plays the toms; defaults to the router's")
+  synth: ModalSynthEngine;
+  @input
+  @allowUndefined
+  @hint("Samples the real surface so each drum skin is the surface it was drawn on")
+  detector: MaterialDetector;
+  @input
+  @allowUndefined
+  @hint("Normal-blend surface material for the drum skin; without it drums use the liquid look")
+  skinMaterial: Material;
   @input
   @hint("Use the top-down mouse view in Lens Studio. SPECS always uses the world-tracked camera.")
   desktopTopDown: boolean = false;
+
+  /** Set by the string instrument: hands it is holding a string with are left alone. */
+  public isStringHand: ((side: Side) => boolean) | null = null;
 
   private readonly drums = new DrumManager();
   private readonly harmony = new DrumHarmony();
@@ -45,6 +70,9 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private shiftHeld = false;
   private strongStrike = false;
   private originalInstrumentEnabled: boolean | null = null;
+  private stroke3d: { plane: SurfacePlane; points: SurfacePoint[] } | null = null;
+  private engine: ModalSynthEngine | null = null;
+  private readonly hoverTips: vec3[] = [];
 
   onAwake(): void {
     if (!global.deviceInfoSystem.isEditor() && !global.deviceInfoSystem.isSpectacles()) return;
@@ -122,13 +150,16 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   }
   private startSpatial(source: Camera): void {
     const tracking = this.sourceCameraObject.getComponent("Component.DeviceTracking");
-    if (!tracking || !this.handRouter || !this.drumSamples) {
-      print("[Resonance Pools] Missing world tracking, hand router or recorded toms.");
+    const routed = !!this.handRouter && this.handRouter.getSceneObject().isEnabledInHierarchy;
+    this.engine = this.synth ?? (routed ? this.handRouter.synthEngine : null);
+    if (!tracking || !this.engine || !this.drumSamples) {
+      print("[Resonance Pools] Missing world tracking, synth or recorded toms.");
       return;
     }
-    this.view = new DrumRenderer(this.getSceneObject(), source.renderLayer, this.material, this.liquidMaterial, false);
+    this.view = new DrumRenderer(this.getSceneObject(), source.renderLayer, this.material, this.liquidMaterial, false,
+      this.skinMaterial ?? null);
     try {
-      this.handRouter.synthEngine.setTomBank(new TomSampleBank(this.drumSamples));
+      this.engine.setTomBank(new TomSampleBank(this.drumSamples));
     } catch (error) {
       print(`[Resonance Pools] Drum audio could not start: ${error}`);
     }
@@ -143,24 +174,146 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       () => this.reset()
     );
     this.spatial = spatial;
-    this.handRouter.resonancePoolInput = {
-      update: (dt, blocked, stringHand) => {
-        const status = tracking.getNativeARTrackingState();
-        if (blocked || tracking.getActualDeviceTrackingMode() !== DeviceTrackingMode.World ||
-            (status !== NativeARTrackingState.Normal && status !== NativeARTrackingState.Unsupported)) {
-          spatial.cancelInput();
-          return;
-        }
-        const eye = this.sourceCameraObject.getTransform().getWorldPosition();
-        spatial.update(stringHand === "left" ? null : this.readHand(left),
-          stringHand === "right" ? null : this.readHand(right), eye, getTime(), dt);
-      },
-      usesHand: side => spatial.usesHand(side),
-      isDrawingWith: side => spatial.isDrawingWith(side)
+    const update = (dt: number, blocked: boolean, stringHand?: Side) => {
+      const status = tracking.getNativeARTrackingState();
+      if (blocked || tracking.getActualDeviceTrackingMode() !== DeviceTrackingMode.World ||
+          (status !== NativeARTrackingState.Normal && status !== NativeARTrackingState.Unsupported)) {
+        spatial.cancelInput();
+        return;
+      }
+      const eye = this.sourceCameraObject.getTransform().getWorldPosition();
+      const owned = (side: Side) => side === stringHand || !!this.isStringHand?.(side);
+      const leftHand = owned("left") ? null : this.readHand(left);
+      const rightHand = owned("right") ? null : this.readHand(right);
+      this.hoverTips.length = 0;
+      if (leftHand) this.hoverTips.push(leftHand.tip);
+      if (rightHand) this.hoverTips.push(rightHand.tip);
+      spatial.update(leftHand, rightHand, eye, getTime(), dt);
     };
+    if (routed) {
+      this.handRouter.resonancePoolInput = {
+        update,
+        usesHand: side => spatial.usesHand(side),
+        isDrawingWith: side => spatial.isDrawingWith(side)
+      };
+    } else if (!global.deviceInfoSystem.isEditor()) {
+      this.createEvent("UpdateEvent").bind(() => update(getDeltaTime(), false));
+    }
     this.createEvent("WorldTrackingResetEvent").bind(() => this.reset());
-    this.createEvent("UpdateEvent").bind(() => this.view.update(getTime()));
-    print("[Resonance Pools] Spatial ready");
+    this.createEvent("UpdateEvent").bind(() => {
+      this.updateHover();
+      this.view.update(getTime());
+    });
+    print(`[Resonance Pools] Spatial ready (${routed ? "shared hand router" : "own hand input"}, `
+      + `${this.skinMaterial ? "real-surface skins" : "liquid skins"})`);
+  }
+
+  public usesHand(side: Side): boolean {
+    return this.spatial?.usesHand(side) ?? false;
+  }
+
+  public isDrawingWith(side: Side): boolean {
+    return this.spatial?.isDrawingWith(side) ?? false;
+  }
+
+  // ---------- Mouse on the Preview tabletop, driven by the string instrument ----------
+
+  public get hasDrums(): boolean {
+    return this.drums.all.length > 0;
+  }
+
+  public beginStroke(position: vec3, normal: vec3): void {
+    if (!this.view) return;
+    const plane = new SurfacePlane({ position, normal });
+    this.stroke3d = { plane, points: [plane.local(position)] };
+  }
+
+  public extendStroke(position: vec3): void {
+    const stroke = this.stroke3d;
+    if (!stroke) return;
+    const point = stroke.plane.local(position);
+    const last = stroke.points[stroke.points.length - 1];
+    if (Math.hypot(point.x - last.x, point.z - last.z) < SAMPLE_SPACING_CM) return;
+    if (stroke.points.length >= MAX_STROKE_POINTS) return;
+    stroke.points.push({ x: point.x, y: 0, z: point.z });
+    this.view.showTrail(stroke.points, stroke.plane);
+  }
+
+  public endStroke(): boolean {
+    const stroke = this.stroke3d;
+    this.stroke3d = null;
+    if (!stroke) return false;
+    this.view.showTrail([]);
+    const circle = recognizeCircle(stroke.points);
+    if (!circle) {
+      print(`[Resonance Pools] rejected invalid circle (${stroke.points.length} points)`);
+      return false;
+    }
+    this.place(circle, stroke.plane);
+    return true;
+  }
+
+  public strikeAt(position: vec3, strong: boolean): boolean {
+    const hit = this.hitAt(position, 3);
+    if (!hit) return false;
+    this.strike(hit, strong);
+    return true;
+  }
+
+  public drumAt(position: vec3): boolean {
+    return this.hitAt(position, 3) !== null;
+  }
+
+  public hoverAt(position: vec3 | null): void {
+    this.hoverTips.length = 0;
+    if (position) this.hoverTips.push(position);
+  }
+
+  private hitAt(position: vec3, depthCm: number): DrumHit | null {
+    for (const drum of this.drums.all) {
+      if (!drum.plane) continue;
+      const local = drum.plane.local(position);
+      if (Math.abs(local.y) > depthCm) continue;
+      const hit = this.drums.hitDrum(drum, local);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  private updateHover(): void {
+    for (const drum of this.drums.all) {
+      let amount = 0;
+      if (drum.plane) {
+        for (const tip of this.hoverTips) {
+          const local = drum.plane.local(tip);
+          const radial = Math.hypot(local.x - drum.center.x, local.z - drum.center.z) / drum.radius;
+          if (local.y < -3 || local.y > HOVER_HEIGHT_CM || radial > HOVER_REACH) continue;
+          amount = Math.max(amount, (1 - Math.max(0, local.y) / HOVER_HEIGHT_CM)
+            * Math.min(1, (HOVER_REACH - radial) / (HOVER_REACH - 1)));
+        }
+      }
+      this.view.setHover(drum.slot, amount);
+    }
+  }
+
+  private skinLook(drum: Drum): SkinLook | null {
+    if (!this.skinMaterial || !drum.plane) return null;
+    const centre = drum.plane.world({ x: drum.center.x, y: 0, z: drum.center.z });
+    const appearance = this.detector?.appearanceAt(centre, drum.plane.normal) ?? null;
+    const detector = this.detector;
+    const view = detector?.liveTexture ? {
+      get texture() { return detector.liveTexture; },
+      uvAt: (world: vec3) => detector.surfaceUV(world)
+    } : null;
+    const c = appearance?.color;
+    print(`[Resonance Pools] skin: colour ${c ? `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)}` : "none"}, `
+      + `texture ${appearance?.patch ? "frozen" : "none"}, live ${view ? "yes" : "no"}`);
+    return {
+      view,
+      frozen: appearance?.texture ?? null,
+      patch: appearance?.patch ?? null,
+      light: c ? surfaceLight(c) : new vec3(0.85, 0.88, 0.92)
+    };
   }
   private readHand(hand: TrackedHand): PoolHand | null {
     if (!hand.isTracked() || !hand.indexTip || !hand.middleTip || !hand.thumbTip) return null;
@@ -175,8 +328,8 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.shiftHeld = false;
     if (this.spatial) {
       this.spatial.cancelInput();
-      this.handRouter.resonancePoolInput = null;
-      this.handRouter.synthEngine.setTomBank(null);
+      if (this.handRouter?.resonancePoolInput) this.handRouter.resonancePoolInput = null;
+      this.engine?.setTomBank(null);
       this.spatial = null;
     }
     if (this.originalInstrumentEnabled !== null && !isNull(this.instrumentRoot)) {
@@ -256,9 +409,9 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private strike(hit: DrumHit, strong: boolean): void {
     const time = getTime();
     const note = tomNote(hit);
-    if (this.spatial) this.handRouter.synthEngine.triggerTom(note.index, strong);
+    if (this.spatial) this.engine?.triggerTom(note.index, strong);
     else this.audio?.strike(note.index, strong);
-    this.view.strike(hit.drum, hit.local, time);
+    this.view.strike(hit.drum, hit.local, time, false, strong);
     this.harmony.strike(hit, time, (name, a, b, c) => {
       this.view.strike(a.drum, a.local, time, true);
       this.view.strike(b.drum, b.local, time, true);
@@ -283,7 +436,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       print(`[Resonance Pools] rejected ${drum}`);
       return;
     }
-    this.view.showDrum(drum.slot, drum);
+    this.view.showDrum(drum.slot, drum, this.skinLook(drum));
     const normal = plane?.normal;
     print("[Resonance Pools] placed " + JSON.stringify({
       id: drum.id, center: drum.center, radius: drum.radius,
@@ -303,7 +456,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.audio?.clear();
     if (this.spatial) {
       this.spatial.cancelInput();
-      this.handRouter.synthEngine.clearTomVoices();
+      this.engine?.clearTomVoices();
     }
     this.harmony.clear();
     this.drums.clear();

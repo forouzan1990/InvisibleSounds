@@ -37,6 +37,7 @@
     colorByMaterial: false
     coneLengthCm: false
     detector: false
+    drums: false
     grabRadiusCm: false
     lag: false
     materialIndex: false
@@ -68,6 +69,7 @@
       materialIndex: !<float> 0.000000
       detector: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
       rippleMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      drums: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
       colorByMaterial: true
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
@@ -97,6 +99,7 @@
     - '// @input float materialIndex {"hint":"Sound material used when nothing has been detected", "widget":"combobox", "values":[{"label":"Wood", "value":0}, {"label":"Glass", "value":1}, {"label":"Metal", "value":2}, {"label":"Fabric", "value":3}, {"label":"Plastic", "value":4}]}'
     - '// @input AssignableType_2 detector {"hint":"Optional; samples the real surface look and material from the camera"}'
     - '// @input Asset.Material rippleMaterial {"hint":"Normal-blend material used to lift the real surface; falls back to the string material"}'
+    - "// @input AssignableType_3 drums {\"hint\":\"Optional drums drawn on surfaces; hands drawing or striking them don't pull strings\"}"
     - '// @input bool colorByMaterial = true {"hint":"Colour strings by the sampled surface colour"}'
     - // @input float baseRadiusCm = 3.5
     - // @input float tipRadiusCm = 0.12
@@ -104,7 +107,7 @@
     - '// @input float maxPullCm = 45 {"hint":"Pull length that counts as fully stretched"}'
     - '// @input float grabRadiusCm = 6 {"hint":"Pinch must start within this distance of the surface"}'
     - '// @input bool allowAirStrings = true {"hint":"Pinching where no surface is found (glass, small objects) starts the string at the fingers"}'
-    - '// @input float attachRadiusCm = 6 {"hint":"Letting go this close to another surface connects the string to it"}'
+    - '// @input float attachRadiusCm = 10 {"hint":"Letting go this close to another surface connects the string to it"}'
     - '// @input float minAttachCm = 8 {"hint":"Shortest string that can be connected"}'
     - '// @input float stringGrabRadiusCm = 3 {"hint":"A pinch this close to a string plucks it"}'
     - '// @input float pokeRadiusCm = 1.5 {"hint":"A fingertip this close to a string pokes it"}'

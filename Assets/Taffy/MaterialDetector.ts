@@ -23,6 +23,20 @@ const APPEARANCE_MAX_AGE_SEC = 3;
 const COLOR_WINDOW_PX = 9;
 const NO_APPEARANCE: SurfaceAppearance = { texture: null, patch: null, color: null };
 
+// The display is additive, so a surface colour becomes a light of the same hue — keep it close
+// to the real sample so teal stays teal and yellow stays mustard, not neon.
+export function surfaceLight(color: vec3): vec3 {
+  const peak = Math.max(color.x, color.y, color.z);
+  if (peak < 0.04) return new vec3(0.75, 0.78, 0.82);
+  const full = color.uniformScale(1 / peak);
+  const grey = (full.x + full.y + full.z) / 3;
+  const saturated = vec3.lerp(new vec3(grey, grey, grey), full, 1.05);
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const lit = new vec3(clamp(saturated.x), clamp(saturated.y), clamp(saturated.z));
+  // Prefer the true hue over washing toward white.
+  return vec3.lerp(new vec3(1, 1, 1), lit, 0.62);
+}
+
 // Samples how the real surface looks at a world point from the camera (on device, no network),
 // and optionally classifies its material with Gemini once per spot when a Google token is set.
 @component

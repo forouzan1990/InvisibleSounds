@@ -2,6 +2,8 @@ import { MAX_DRUMS } from "./DrumManager";
 import type { Drum } from "./DrumManager";
 import type { SurfacePoint } from "./CircleRecognition";
 import type { SurfacePlane } from "./SurfacePlane";
+import { DrumMembrane } from "./DrumMembrane";
+import type { MembraneLook } from "./DrumMembrane";
 
 const SIDES = 64;
 const IMPACT_UNIFORMS = ["impact0", "impact1", "impact2", "impact3", "impact4", "impact5"];
@@ -79,12 +81,52 @@ function gridMesh(): RenderMesh {
   return finishMesh(vertices, indices);
 }
 
+function ringMeshCm(radius: number, width: number): RenderMesh {
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < SIDES; i++) {
+    const theta = 2 * Math.PI * i / SIDES;
+    const x = Math.cos(theta);
+    const z = Math.sin(theta);
+    vertex(vertices, x * (radius - width / 2), z * (radius - width / 2));
+    vertex(vertices, x * (radius + width / 2), z * (radius + width / 2));
+    const a = 2 * i;
+    const b = 2 * ((i + 1) % SIDES);
+    indices.push(a, b + 1, a + 1, a, b, b + 1);
+  }
+  return finishMesh(vertices, indices);
+}
+
+export type SkinLook = MembraneLook & { light: vec3 };
+
+// The rim reads as light from the surface itself: a faint halo, a thin core, and zone rings on hover.
+type SkinVisual = {
+  root: SceneObject;
+  membrane: DrumMembrane;
+  halo: PassPropertyOverrides;
+  core: PassPropertyOverrides;
+  zones: PassPropertyOverrides[];
+  light: vec3;
+  hover: number;
+  hoverTarget: number;
+  flash: number;
+  golden: number;
+};
+
 type DrumVisual = {
   object: SceneObject;
   pass: PassPropertyOverrides;
   drum: Drum | null;
   nextImpact: number;
+  skin: SkinVisual | null;
 };
+
+const RIM_HALO_ALPHA = 0.1;
+const RIM_CORE_ALPHA = 0.32;
+const ZONE_ALPHA = 0.28;
+const HOVER_RATE = 8;
+const FLASH_DECAY_SEC = 0.35;
+const GOLDEN_DECAY_SEC = 0.9;
 type TrailVisual = { object: SceneObject; visual: RenderMeshVisual; builder: MeshBuilder; width: number; height: number };
 
 export class DrumRenderer {
@@ -97,13 +139,16 @@ export class DrumRenderer {
   private readonly inactiveImpact = vec4.zero();
   private showGuides = true;
   private trailPlane: SurfacePlane | null = null;
+  private lastTime = -1;
 
+  // With `skinMaterial` the drums are the real surface; without it they keep the liquid look.
   constructor(
     private readonly surface: SceneObject,
     private readonly layer: LayerSet,
     private readonly material: Material,
     private readonly liquidMaterial: Material,
-    desktop: boolean
+    desktop: boolean,
+    private readonly skinMaterial: Material | null = null
   ) {
     this.surfaceGuides = desktop ? this.makeSurfaceGuides() : [];
     const disc = discMesh();
@@ -114,13 +159,18 @@ export class DrumRenderer {
       const visual = object.createComponent("Component.RenderMeshVisual");
       visual.mesh = disc;
       visual.mainMaterial = liquidMaterial;
-      const slot = { object, pass: visual.mainPassOverrides, drum: null, nextImpact: 0 };
+      const slot = { object, pass: visual.mainPassOverrides, drum: null, nextImpact: 0, skin: null };
       this.slots.push(slot);
       this.clearImpacts(slot);
       object.enabled = false;
     }
-    this.trails.push(this.makeTrail("Trail halo", new vec4(0.02, 0.64, 0.73, 0.36), 0.54, 0.34));
-    this.trails.push(this.makeTrail("Trail core", new vec4(0.57, 1, 0.93, 1), 0.18, 0.39));
+    if (skinMaterial) {
+      this.trails.push(this.makeTrail("Trail halo", new vec4(0.9, 0.93, 1, 0.16), 0.5, 0.34));
+      this.trails.push(this.makeTrail("Trail core", new vec4(1, 1, 1, 0.75), 0.14, 0.39));
+    } else {
+      this.trails.push(this.makeTrail("Trail halo", new vec4(0.02, 0.64, 0.73, 0.36), 0.54, 0.34));
+      this.trails.push(this.makeTrail("Trail core", new vec4(0.57, 1, 0.93, 1), 0.18, 0.39));
+    }
   }
   private makeSurfaceGuides(): SceneObject[] {
     const surface = this.surface;
@@ -136,9 +186,13 @@ export class DrumRenderer {
     marker.mesh = ringMesh([1.3, 0.3], 0.15);
     return [grid.getSceneObject(), marker.getSceneObject()];
   }
-  public showDrum(slot: number, drum: Drum): void {
+  public showDrum(slot: number, drum: Drum, look: SkinLook | null = null): void {
     const view = this.slots[slot];
     view.drum = drum;
+    if (this.skinMaterial && drum.plane && look) {
+      view.skin = this.makeSkin(drum, drum.plane, look);
+      return;
+    }
     const transform = view.object.getTransform();
     if (drum.plane) {
       transform.setWorldPosition(drum.plane.world({ ...drum.center, y: 0.14 }));
@@ -150,11 +204,73 @@ export class DrumRenderer {
     }
     view.object.enabled = true;
   }
-  public update(time: number): void {
-    if (this.slots[0].drum) this.liquidMaterial.mainPass.effectTime = time;
+  private makeSkin(drum: Drum, plane: SurfacePlane, look: SkinLook): SkinVisual {
+    const root = global.scene.createSceneObject(`Drum ${drum.slot + 1}`);
+    root.setParent(this.surface);
+    root.layer = this.layer;
+    const transform = root.getTransform();
+    transform.setWorldPosition(plane.world({ ...drum.center, y: 0.12 }));
+    transform.setWorldRotation(plane.rotation);
+    transform.setWorldScale(vec3.one());
+    const ring = (name: string, radius: number, width: number): PassPropertyOverrides => {
+      const object = global.scene.createSceneObject(name);
+      object.setParent(root);
+      object.layer = this.layer;
+      const visual = object.createComponent("Component.RenderMeshVisual");
+      visual.mesh = ringMeshCm(radius, width);
+      visual.mainMaterial = this.material;
+      return visual.mainPassOverrides;
+    };
+    const zones: PassPropertyOverrides[] = [];
+    for (let i = 1; i < 5; i++) zones.push(ring(`Zone ${i}`, drum.radius * i / 5, 0.08));
+    return {
+      root,
+      membrane: new DrumMembrane(this.surface, this.layer, this.skinMaterial!, plane, drum.center, drum.radius, look),
+      halo: ring("Rim halo", drum.radius, Math.min(1.4, drum.radius * 0.12)),
+      core: ring("Rim core", drum.radius, 0.12),
+      zones,
+      light: look.light,
+      hover: 0,
+      hoverTarget: 0,
+      flash: 0,
+      golden: 0
+    };
   }
-  public strike(drum: Drum, local: SurfacePoint, time: number, golden = false): void {
+  // 0..1: how close a hand is to the drum, which fades its zone rings in.
+  public setHover(slot: number, amount: number): void {
+    const skin = this.slots[slot]?.skin;
+    if (skin) skin.hoverTarget = Math.max(0, Math.min(1, amount));
+  }
+  public update(time: number): void {
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
+    if (this.slots.some(slot => slot.drum && !slot.skin)) this.liquidMaterial.mainPass.effectTime = time;
+    for (const slot of this.slots) {
+      const skin = slot.skin;
+      if (!skin) continue;
+      skin.membrane.update(dt);
+      skin.hover += (skin.hoverTarget - skin.hover) * Math.min(1, dt * HOVER_RATE);
+      skin.flash *= Math.exp(-dt / FLASH_DECAY_SEC);
+      skin.golden *= Math.exp(-dt / GOLDEN_DECAY_SEC);
+      const glow = Math.min(1, skin.flash + skin.golden);
+      // Chords warm the rim towards the surface's own light at full strength rather than a fixed gold.
+      const light = vec3.lerp(skin.light, vec3.one(), 0.25 * skin.golden);
+      const core = RIM_CORE_ALPHA * (0.75 + 0.25 * skin.hover) + 0.6 * glow;
+      skin.core.baseColor = new vec4(light.x, light.y, light.z, Math.min(1, core));
+      skin.halo.baseColor = new vec4(light.x, light.y, light.z, RIM_HALO_ALPHA + 0.3 * glow);
+      const zone = ZONE_ALPHA * skin.hover + 0.2 * skin.golden;
+      for (const pass of skin.zones) pass.baseColor = new vec4(light.x, light.y, light.z, zone);
+    }
+  }
+  public strike(drum: Drum, local: SurfacePoint, time: number, golden = false, strong = false): void {
     const slot = this.slots[drum.slot];
+    if (slot.skin) {
+      const centre = drum.center;
+      slot.skin.membrane.strike({ x: centre.x + local.x, y: 0, z: centre.z + local.z }, golden ? 1.2 : strong ? 1 : 0.65);
+      if (golden) slot.skin.golden = 1;
+      else slot.skin.flash = Math.max(slot.skin.flash, strong ? 1 : 0.6);
+      return;
+    }
     // The shared disc's UV maps its radius to one in the shader.
     this.impact.x = local.x / drum.radius;
     this.impact.y = local.z / drum.radius;
@@ -171,6 +287,11 @@ export class DrumRenderer {
     for (const slot of this.slots) {
       slot.object.enabled = false;
       slot.drum = null;
+      if (slot.skin) {
+        slot.skin.membrane.destroy();
+        slot.skin.root.destroy();
+        slot.skin = null;
+      }
       this.clearImpacts(slot);
     }
     this.showTrail([]);
