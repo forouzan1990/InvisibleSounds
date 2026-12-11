@@ -5,6 +5,7 @@ import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
 import { MaterialDetector, SurfaceAppearance, surfaceLight } from "./MaterialDetector";
 import { ResonancePoolsDesktop } from "../Scripts/ResonancePools/ResonancePoolsDesktop";
 import { TaffyCursor } from "./TaffyCursor";
+import { TaffyHandMenu } from "./TaffyHandMenu";
 import { TaffyTutorial } from "./TaffyTutorial";
 import { noteName, TaffyNotes } from "./TaffyNotes";
 import type { StrandEnd } from "./TaffyGeometry";
@@ -17,6 +18,8 @@ type HandState = {
   cursor: TaffyCursor;
   holding: TaffyStrand | null;
   bending: TaffyStrand | null;
+  // Turning a drum's tempo knob.
+  knob: boolean;
   wasPinching: boolean;
   lastPinchAt: number;
   lostAt: number | null;
@@ -128,6 +131,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private nextStageAt = 0;
   private stageLostAt = -1;
   private notes: TaffyNotes | null = null;
+  private menu: TaffyHandMenu | null = null;
 
   private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
@@ -170,8 +174,14 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     }
     if (this.drums) {
       this.drums.isStringHand = side => this.hands.some(state =>
-        state.hand?.handType === side && (state.holding !== null || state.bending !== null));
+        state.hand?.handType === side && (state.holding !== null || state.bending !== null || state.knob));
+      this.drums.glowMaterial = this.baseMaterial;
     }
+    this.menu = new TaffyHandMenu(this.getSceneObject(), this.baseMaterial, this.cameraObject, [
+      { label: () => this.tutorial ? "Skip\nguide" : "Replay\nguide", action: () => this.toggleTutorial() },
+      { label: () => "Clear\nstrings", action: () => this.clearStrings() },
+      { label: () => "Clear\ndrums", action: () => this.drums?.clearDrums() }
+    ], this.editor);
     this.startTutorial();
     this.notes = new TaffyNotes(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
@@ -179,7 +189,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
   private newHandState(hand: TrackedHand | null): HandState {
     return {
-      hand, cursor: new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject), holding: null, bending: null, wasPinching: false, lastPinchAt: -Infinity,
+      hand, cursor: new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject), holding: null, bending: null,
+      knob: false, wasPinching: false, lastPinchAt: -Infinity,
       lostAt: null, hit: null, nextHitAt: 0, hitSerial: 0, lastIndex: null,
       indexVelocity: vec3.zero(), touching: []
     };
@@ -203,9 +214,23 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       if (e.key === Keys.Shift) this.shiftHeld = false;
     });
     this.createEvent("HoverEvent").bind(e => {
-      if (state.holding || state.bending) return;
+      if (state.holding || state.bending || state.knob) return;
       this.drums?.hoverAt(this.planePoint(e.getHoverPosition()));
       const ray = this.screenRay(e.getHoverPosition());
+      if (ray) {
+        const overButton = (this.menu?.hover(ray.origin, ray.direction) ?? false)
+          || (this.tutorial?.hoverSkip(ray.origin, ray.direction) ?? false);
+        const knob = overButton ? null : this.drums?.knobOnRay(ray.origin, ray.direction) ?? null;
+        this.drums?.hoverKnob(knob);
+        if (overButton) {
+          state.cursor.hide();
+          return;
+        }
+        if (knob) {
+          state.cursor.show(knob.centre, this.planeNormal, "string", "Drag along the rim to set the tempo");
+          return;
+        }
+      }
       const picked = ray && this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
       if (picked) {
         this.showString(state, picked.point);
@@ -245,6 +270,14 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     this.mouseTurn = 0;
     this.mouseTravel = 0;
     this.mouseDrawing = false;
+    if (this.menu?.click(ray.origin, ray.direction) || this.tutorial?.clickSkip(ray.origin, ray.direction)) return;
+    const knob = this.drums?.knobOnRay(ray.origin, ray.direction);
+    if (knob) {
+      this.drums!.grabKnob(knob);
+      state.knob = true;
+      state.cursor.hide();
+      return;
+    }
     const picked = this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
     if (picked) {
       this.takeString(state, picked.strand, picked.p, this.closestOnRay(ray, picked.point));
@@ -283,6 +316,11 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   }
 
   private mouseMove(state: HandState, screen: vec2): void {
+    if (state.knob) {
+      const point = this.planePoint(screen);
+      if (point) this.drums!.dragKnob(point);
+      return;
+    }
     if (this.mouseDrawing) {
       const point = this.planePoint(screen);
       if (point) this.drums!.extendStroke(point);
@@ -309,6 +347,11 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   }
 
   private mouseUp(state: HandState, screen: vec2): void {
+    if (state.knob) {
+      state.knob = false;
+      this.drums!.releaseKnob();
+      return;
+    }
     if (this.mouseDrawing) {
       this.mouseDrawing = false;
       const point = this.planePoint(screen);
@@ -411,6 +454,17 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     const pinchStarted = pinching && !state.wasPinching;
     state.wasPinching = pinching;
 
+    if (state.knob) {
+      if (pinching) {
+        this.drums!.dragKnob(pinchPoint);
+      } else {
+        state.knob = false;
+        this.drums!.releaseKnob();
+      }
+      state.cursor.hide();
+      return;
+    }
+
     this.requestHit(state, pinchPoint, state.holding);
     const hit = this.freshHit(state);
     const nearSurface = hit !== null && this.withinReach(hit, pinchPoint, this.grabRadiusCm);
@@ -438,6 +492,19 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
         if (amplitude > 0) this.finishBend(state, amplitude);
       } else {
         this.finishBend(state, state.bending.endBend());
+      }
+      return;
+    }
+
+    // A tempo knob near the fingers wins over the surface under it.
+    const knob = this.drums?.handlingKnob ? null : this.drums?.knobNear(pinchPoint, 1.5) ?? null;
+    if (knob) {
+      state.cursor.show(knob.centre, this.towardCamera(knob.centre), "string", "Pinch and drag along the rim: tempo");
+      knob.setHover(true);
+      if (pinchStarted) {
+        this.drums!.grabKnob(knob);
+        state.knob = true;
+        state.cursor.hide();
       }
       return;
     }
@@ -710,6 +777,25 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private dropEverything(state: HandState): void {
     if (state.holding) this.letGo(state);
     if (state.bending) this.finishBend(state, state.bending.endBend());
+    if (state.knob) {
+      state.knob = false;
+      this.drums?.releaseKnob();
+    }
+  }
+
+  // Every string sinks back into its surface.
+  private clearStrings(): void {
+    for (const state of this.allStates()) {
+      state.bending?.endBend();
+      state.holding = null;
+      state.bending = null;
+      state.touching.length = 0;
+      state.cursor.hide();
+    }
+    const eye = this.cameraPosition();
+    for (const strand of this.strands) {
+      if (strand.phase !== "retract" && strand.phase !== "gone") strand.retract(eye);
+    }
   }
 
   // Pitch follows the length from the first surface to the plucked point, like stopping a
@@ -781,6 +867,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
   private update(dt: number): void {
     if (!this.editor) for (const state of this.hands) this.updateHand(state, dt);
+    this.updateMenu(dt);
     this.updateTutorial(dt);
     this.notes?.update(dt);
     if (dt <= 0) return;
@@ -801,10 +888,43 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     return this.cameraObject.getTransform().getWorldPosition();
   }
 
+  // ---------- Menu ----------
+
+  private updateMenu(dt: number): void {
+    if (!this.menu) return;
+    if (this.editor) {
+      this.menu.updateEditor(dt);
+      return;
+    }
+    const hand = (side: "left" | "right") => this.hands.find(state => state.hand?.handType === side)?.hand ?? null;
+    const right = hand("right");
+    const pressers = right && right.isTracked() && right.indexTip ? [right.indexTip.position] : [];
+    this.menu.updateHand(hand("left"), pressers, dt);
+  }
+
+  private indexTips(): vec3[] {
+    const tips: vec3[] = [];
+    for (const state of this.hands) {
+      if (state.hand?.isTracked() && state.hand.indexTip) tips.push(state.hand.indexTip.position);
+    }
+    return tips;
+  }
+
+  private toggleTutorial(): void {
+    if (this.tutorial) {
+      this.tutorial.skip();
+      this.tutorial = null;
+    } else {
+      this.startTutorial(true);
+    }
+  }
+
   // ---------- Tutorial ----------
 
-  private startTutorial(): void {
-    if (!this.showTutorial || !this.ghostHandRig || !this.ghostHandMesh || !this.ghostMaterial) return;
+  private startTutorial(replay = false): void {
+    if ((!this.showTutorial && !replay) || !this.ghostHandRig || !this.ghostHandMesh || !this.ghostMaterial) return;
+    this.nextStageAt = 0;
+    this.stageLostAt = -1;
     const tutorial = new TaffyTutorial(this.getSceneObject(), this.cameraObject, this.baseMaterial,
       this.ghostMaterial, this.ghostHandRig, this.ghostHandMesh, this.editor);
     this.tutorial = tutorial;
@@ -828,9 +948,15 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       this.tutorial = null;
       return;
     }
-    if (!this.editor) this.seekStage(tutorial);
+    if (!this.editor) {
+      if (tutorial.pokeSkip(this.indexTips(), dt)) {
+        this.tutorial = null;
+        return;
+      }
+      this.seekStage(tutorial);
+    }
     const busy = this.mouseTouchId !== null
-      || this.allStates().some(state => state.holding !== null || state.bending !== null)
+      || this.allStates().some(state => state.holding !== null || state.bending !== null || state.knob)
       || (this.drums?.usesHand("left") ?? false) || (this.drums?.usesHand("right") ?? false);
     tutorial.update(dt, busy);
   }

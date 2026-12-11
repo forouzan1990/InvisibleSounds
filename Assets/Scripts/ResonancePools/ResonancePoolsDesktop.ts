@@ -5,6 +5,7 @@ import type { Drum, DrumHit } from "./DrumManager";
 import { DrumRenderer } from "./DrumRenderer";
 import { DrumAudio } from "./DrumAudio";
 import { DrumHarmony, tomNote } from "./DrumHarmony";
+import { DrumTempoKnob } from "./DrumTempoKnob";
 import { SpatialDrumHands } from "./SpatialDrumHands";
 import type { PoolHand } from "./SpatialDrumHands";
 import { TomSampleBank } from "./TomSampleBank";
@@ -57,6 +58,8 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   /** Set by the string instrument: hands it is holding a string with are left alone. */
   public isStringHand: ((side: Side) => boolean) | null = null;
   public onDrumEvent: ((kind: "placed" | "struck") => void) | null = null;
+  /** Set by the string instrument: the glowing material its tempo knobs are drawn with. */
+  public glowMaterial: Material | null = null;
 
   private readonly drums = new DrumManager();
   private readonly harmony = new DrumHarmony();
@@ -75,6 +78,10 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private stroke3d: { plane: SurfacePlane; points: SurfacePoint[] } | null = null;
   private engine: ModalSynthEngine | null = null;
   private readonly hoverTips: vec3[] = [];
+  // Per drum slot: its tempo knob and the note it repeats (the last one struck).
+  private readonly knobs: (DrumTempoKnob | null)[] = [];
+  private readonly lastHits: (DrumHit | null)[] = [];
+  private heldKnob: DrumTempoKnob | null = null;
 
   onAwake(): void {
     if (!global.deviceInfoSystem.isEditor() && !global.deviceInfoSystem.isSpectacles()) return;
@@ -203,6 +210,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.createEvent("WorldTrackingResetEvent").bind(() => this.reset());
     this.createEvent("UpdateEvent").bind(() => {
       this.updateHover();
+      this.updateKnobs(getDeltaTime());
       this.view.update(getTime());
     });
     print(`[Resonance Pools] Spatial ready (${routed ? "shared hand router" : "own hand input"}, `
@@ -268,6 +276,71 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   public hoverAt(position: vec3 | null): void {
     this.hoverTips.length = 0;
     if (position) this.hoverTips.push(position);
+  }
+
+  // ---------- Tempo knobs ----------
+
+  public get handlingKnob(): boolean {
+    return this.heldKnob !== null;
+  }
+
+  /** The knob within reach of `point`, nearest first. */
+  public knobNear(point: vec3, extraCm = 0): DrumTempoKnob | null {
+    let best: DrumTempoKnob | null = null;
+    let bestDistance = Infinity;
+    for (const knob of this.knobs) {
+      if (!knob) continue;
+      const distance = knob.centre.distance(point);
+      if (distance <= knob.reach + extraCm && distance < bestDistance) {
+        best = knob;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  public knobOnRay(origin: vec3, direction: vec3): DrumTempoKnob | null {
+    for (const knob of this.knobs) {
+      if (!knob) continue;
+      const along = knob.centre.sub(origin).dot(direction);
+      if (along > 0 && origin.add(direction.uniformScale(along)).distance(knob.centre) <= knob.reach) return knob;
+    }
+    return null;
+  }
+
+  public hoverKnob(knob: DrumTempoKnob | null): void {
+    for (const k of this.knobs) k?.setHover(k === knob);
+  }
+
+  public grabKnob(knob: DrumTempoKnob): void {
+    this.heldKnob?.release();
+    this.heldKnob = knob;
+    knob.grab();
+  }
+
+  public dragKnob(point: vec3): void {
+    this.heldKnob?.dragTo(point);
+  }
+
+  public releaseKnob(): void {
+    if (!this.heldKnob) return;
+    print(`[Resonance Pools] tempo ${this.heldKnob.bpm} BPM`);
+    this.heldKnob.release();
+    this.heldKnob = null;
+  }
+
+  /** Clears every drum, beat and knob. */
+  public clearDrums(): void {
+    this.reset();
+  }
+
+  private updateKnobs(dt: number): void {
+    for (const drum of this.drums.all) {
+      const knob = this.knobs[drum.slot];
+      if (!knob || !knob.update(dt)) continue;
+      const hit = this.lastHits[drum.slot] ?? this.drums.hitDrum(drum, { x: drum.center.x, y: 0, z: drum.center.z });
+      if (hit) this.strike(hit, false, true);
+    }
   }
 
   private hitAt(position: vec3, depthCm: number): DrumHit | null {
@@ -415,12 +488,15 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     }
     this.clearPointer();
   }
-  private strike(hit: DrumHit, strong: boolean): void {
+  // `beat` strikes come from a tempo knob: they repeat a note rather than being played.
+  private strike(hit: DrumHit, strong: boolean, beat = false): void {
     const time = getTime();
     const note = tomNote(hit);
     if (this.spatial) this.engine?.triggerTom(note.index, strong);
     else this.audio?.strike(note.index, strong);
     this.view.strike(hit.drum, hit.local, time, false, strong);
+    if (beat) return;
+    this.lastHits[hit.drum.slot] = hit;
     this.harmony.strike(hit, time, (name, a, b, c) => {
       this.view.strike(a.drum, a.local, time, true);
       this.view.strike(b.drum, b.local, time, true);
@@ -451,7 +527,12 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       print(`[Resonance Pools] rejected ${drum}`);
       return;
     }
-    this.view.showDrum(drum.slot, drum, this.skinLook(drum));
+    const look = this.skinLook(drum);
+    this.view.showDrum(drum.slot, drum, look);
+    if (this.glowMaterial && drum.plane) {
+      const light = look ? vec3.lerp(look.light, new vec3(0.35, 0.85, 1.0), 0.5) : new vec3(0.35, 0.85, 1.0);
+      this.knobs[drum.slot] = new DrumTempoKnob(this.getSceneObject(), this.glowMaterial, drum, this.sourceCameraObject, light);
+    }
     const normal = plane?.normal;
     print("[Resonance Pools] placed " + JSON.stringify({
       id: drum.id, center: drum.center, radius: drum.radius,
@@ -477,6 +558,10 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.harmony.clear();
     this.drums.clear();
     this.view.clear();
+    this.heldKnob = null;
+    for (const knob of this.knobs) knob?.destroy();
+    this.knobs.length = 0;
+    this.lastHits.length = 0;
     print("[Resonance Pools] reset");
   }
 }

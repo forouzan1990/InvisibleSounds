@@ -2,6 +2,9 @@
 // hand mesh to its rig and poses the finger bones directly, so no hand tracking is involved.
 // The rig's own bone axes are never assumed: the palm frame and each joint's bending axis are
 // measured from bone positions once the rig loads.
+// It glows: the skin is additive, and a rim-lit shell of light follows every finger, with a
+// brighter bead on the index tip that marks where the "pen" touches.
+import { GlowBead, GlowTube } from "./TaffyGlow";
 
 export type HandPose = {
   // Curl of index, middle, ring and pinky, 0 = straight, 1 = fist.
@@ -28,7 +31,13 @@ const FINGERS = ["index", "mid", "ring", "pinky"];
 // Flex of the knuckle, middle and end joints at full curl, in degrees.
 const CURL_DEG = [70, 95, 65];
 const DEG = Math.PI / 180;
-const GHOST_ALPHA = 0.55;
+const GHOST_ALPHA = 0.32;
+const GHOST_COLOR = new vec3(0.55, 0.88, 1.0);
+const AURA_ENERGY = 0.75;
+// Shell radius from the palm to the fingertip, in centimetres at life size.
+const AURA_PALM_CM = 1.25;
+const AURA_TIP_CM = 0.85;
+const TIP_BEAD_CM = 0.32;
 
 // `axes` are hand-space bending axes expressed in the bone's own frame, one per degree of freedom.
 type Bone = { transform: Transform; rest: quat; axes: vec3[] };
@@ -47,11 +56,19 @@ export class TaffyGhostHand {
   private restFrameInverse = quat.quatIdentity();
   private ready = false;
   private alpha = 0;
+  private scale = 1;
+  private wrist: Transform | null = null;
+  // One shell per chain: the four fingers and the thumb, each from the wrist out to the tip.
+  private readonly aura: GlowTube[] = [];
+  private readonly tipBead: GlowBead;
 
-  constructor(parent: SceneObject, rigPrefab: ObjectPrefab, meshPrefab: ObjectPrefab, private readonly material: Material) {
+  constructor(parent: SceneObject, rigPrefab: ObjectPrefab, meshPrefab: ObjectPrefab, private readonly material: Material,
+    glowMaterial: Material) {
     this.holder = global.scene.createSceneObject("Ghost Hand");
     this.holder.setParent(parent);
     this.holder.enabled = false;
+    for (let i = 0; i < 5; i++) this.aura.push(new GlowTube(parent, glowMaterial, 14, 8, 201));
+    this.tipBead = new GlowBead(parent, glowMaterial, 203);
     rigPrefab.instantiateAsync(this.holder, rig => {
       this.rig = rig;
       meshPrefab.instantiateAsync(rig, mesh => this.onMesh(mesh), e => print(`[Tutorial] ghost mesh failed: ${e}`), () => {});
@@ -64,8 +81,12 @@ export class TaffyGhostHand {
 
   setAlpha(alpha: number): void {
     this.alpha = alpha;
-    if (this.pass) this.pass.baseColor = new vec4(0.8, 0.92, 1.0, alpha * GHOST_ALPHA);
+    if (this.pass) this.pass.baseColor = new vec4(GHOST_COLOR.x, GHOST_COLOR.y, GHOST_COLOR.z, alpha * GHOST_ALPHA);
     this.holder.enabled = this.ready && alpha > 0.01;
+    if (!this.holder.enabled) {
+      for (const tube of this.aura) tube.hide();
+      this.tipBead.hide();
+    }
   }
 
   // Poses the hand so its pinch point (or index tip, when `anchorIndex`) sits on `target`, with
@@ -80,10 +101,31 @@ export class TaffyGhostHand {
     t.setWorldPosition(target);
     const anchor = anchorIndex ? this.fingerTips[0].getWorldPosition() : this.pinchPoint();
     t.setWorldPosition(target.add(target.sub(anchor)));
+    this.scale = scale;
+    this.drawAura();
   }
 
   destroy(): void {
     this.holder.destroy();
+    for (const tube of this.aura) tube.destroy();
+    this.tipBead.destroy();
+  }
+
+  private drawAura(): void {
+    if (!this.wrist || this.alpha < 0.01) return;
+    const wrist = this.wrist.getWorldPosition();
+    const chains: vec3[][] = this.fingerBones.map((bones, i) =>
+      [wrist, ...bones.map(b => b.transform.getWorldPosition()), this.fingerTips[i].getWorldPosition()]);
+    chains.push([wrist, ...this.thumbBones.map(b => b.transform.getWorldPosition()), this.thumbTip!.getWorldPosition()]);
+    const s = this.scale;
+    const energy = this.alpha * AURA_ENERGY;
+    chains.forEach((points, i) => {
+      // Fuller across the palm, slimmer toward the tip; the thumb is a little thicker.
+      const thumb = i === 4 ? 1.12 : 1;
+      this.aura[i].set(points, u => s * thumb * (AURA_PALM_CM + (AURA_TIP_CM - AURA_PALM_CM) * Math.min(1, u * 1.4)),
+        GHOST_COLOR, energy);
+    });
+    this.tipBead.set(this.fingerTips[0].getWorldPosition(), TIP_BEAD_CM * s, GHOST_COLOR, this.alpha * 1.2);
   }
 
   private pinchPoint(): vec3 {
@@ -104,6 +146,7 @@ export class TaffyGhostHand {
     visual.mainMaterial = clone;
     visual.setRenderOrder(200);
     this.pass = clone.mainPass;
+    this.pass.blendMode = BlendMode.Add;
     mesh.enabled = true;
 
     const bone = (name: string): Bone | null => {
@@ -131,6 +174,7 @@ export class TaffyGhostHand {
     }
     this.thumbBones = thumb as Bone[];
     this.thumbTip = thumbTip.getTransform();
+    this.wrist = wrist.getTransform();
     this.calibrate(wrist.getTransform());
     this.ready = true;
     this.setAlpha(this.alpha);

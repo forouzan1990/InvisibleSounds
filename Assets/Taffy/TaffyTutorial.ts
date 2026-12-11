@@ -3,7 +3,9 @@
 // 1. pinch a surface and pull a straight string, 2. bridge a string to another spot,
 // 3. point one finger to draw a drum, then tap it.
 import { blendPose, HandPose, POSE_OPEN, POSE_PINCH, POSE_POINT, POSE_READY, TaffyGhostHand } from "./TaffyGhostHand";
+import { TaffyButton } from "./TaffyButton";
 import { TaffyCursor } from "./TaffyCursor";
+import { GlowTube } from "./TaffyGlow";
 
 // `scale` shrinks the whole demonstration, hand included; the editor's narrow view needs it.
 export type TutorialStage = { origin: vec3; normal: vec3; forward: vec3; scale: number };
@@ -30,16 +32,18 @@ const CAPTION_SIZE = 44;
 // While the viewer is busy the ghost steps back so it doesn't get in the way.
 const BUSY_ALPHA = 0.18;
 const HAND_YAW_DEG = 30;
-
-const TUBE_RINGS = 40;
-const TUBE_SIDES = 8;
+const GHOST_LIGHT = new vec3(0.6, 0.9, 1.0);
+// The skip button sits under the caption, out of the demonstration's way.
+const SKIP_BELOW_CM = 4.6;
+const SKIP_RADIUS_CM = 1.5;
 
 export class TaffyTutorial {
   private readonly hand: TaffyGhostHand;
-  private readonly string: GhostTube;
-  private readonly drum: GhostTube;
+  private readonly string: GlowTube;
+  private readonly drum: GlowTube;
   private readonly marker: TaffyCursor;
   private readonly caption: TaffyCursor;
+  private readonly skipButton: TaffyButton;
   private stage: TutorialStage | null = null;
   private step = 0;
   private tapOnly = false;
@@ -57,15 +61,41 @@ export class TaffyTutorial {
     mesh: ObjectPrefab,
     private readonly editor: boolean
   ) {
-    this.hand = new TaffyGhostHand(parent, rig, mesh, ghostMaterial);
-    this.string = new GhostTube(parent, ghostMaterial);
-    this.drum = new GhostTube(parent, ghostMaterial);
+    this.hand = new TaffyGhostHand(parent, rig, mesh, ghostMaterial, labelMaterial);
+    this.string = new GlowTube(parent, labelMaterial);
+    this.drum = new GlowTube(parent, labelMaterial);
     this.marker = new TaffyCursor(parent, labelMaterial, camera);
     this.caption = new TaffyCursor(parent, labelMaterial, camera);
+    this.skipButton = new TaffyButton(parent, labelMaterial, camera, "Skip");
   }
 
   get finished(): boolean {
     return this.gone;
+  }
+
+  // Fingertips that may press Skip; true when it was pressed.
+  pokeSkip(tips: readonly vec3[], dt: number): boolean {
+    if (this.gone || !this.skipButton.poke(tips, dt)) return false;
+    this.skip();
+    return true;
+  }
+
+  hoverSkip(origin: vec3, direction: vec3): boolean {
+    const over = !this.gone && this.skipButton.rayHits(origin, direction);
+    this.skipButton.setHover(over);
+    return over;
+  }
+
+  clickSkip(origin: vec3, direction: vec3): boolean {
+    if (this.gone || !this.skipButton.rayHits(origin, direction) || !this.skipButton.press()) return false;
+    this.skip();
+    return true;
+  }
+
+  skip(): void {
+    if (this.gone) return;
+    print("[Tutorial] skipped");
+    this.dispose();
   }
 
   get hasStage(): boolean {
@@ -103,12 +133,13 @@ export class TaffyTutorial {
       this.string.hide();
       this.drum.hide();
       this.marker.hide();
-      if (this.stage) this.showCaption(DONE_CAPTION);
+      if (this.stage) this.showCaption(DONE_CAPTION, false);
       if (this.doneAt > DONE_SEC) this.dispose();
       return;
     }
     if (!this.stage) {
       this.caption.hide();
+      this.skipButton.hide();
       return;
     }
     const target = busy ? BUSY_ALPHA : 1;
@@ -134,16 +165,26 @@ export class TaffyTutorial {
   private dispose(): void {
     this.gone = true;
     this.caption.hide();
+    this.marker.hide();
     this.hand.destroy();
     this.string.destroy();
     this.drum.destroy();
+    this.skipButton.destroy();
   }
 
-  private showCaption(text: string): void {
+  private showCaption(text: string, withSkip = true): void {
     const { origin, n, f, r } = this.frame();
     const position = origin.add(n.uniformScale(CAPTION_HEIGHT_CM)).add(f.uniformScale(CAPTION_BEHIND_CM))
       .sub(r.uniformScale(CAPTION_LEFT_CM));
     this.caption.showLabel(position, text, CAPTION_SIZE);
+    if (withSkip) {
+      // Text isn't scaled with the stage, so neither is the gap below its two lines.
+      const radius = SKIP_RADIUS_CM * Math.max(0.73, this.stage!.scale);
+      const up = this.stage!.normal;
+      this.skipButton.show(position.sub(up.uniformScale(SKIP_BELOW_CM + radius)), radius, 1);
+    } else {
+      this.skipButton.hide();
+    }
   }
 
   // ---------- Demonstrations ----------
@@ -324,9 +365,9 @@ export class TaffyTutorial {
     return { origin, n: normal.uniformScale(scale), f: forward.uniformScale(scale), r: right.uniformScale(scale) };
   }
 
-  private tube(tube: GhostTube, points: readonly vec3[], radius: (u: number, length: number) => number, alpha: number): void {
+  private tube(tube: GlowTube, points: readonly vec3[], radius: (u: number, length: number) => number, alpha: number): void {
     const scale = this.stage!.scale;
-    tube.set(points, (u, length) => radius(u, length / scale) * scale, alpha);
+    tube.set(points, (u, length) => radius(u, length / scale) * scale, GHOST_LIGHT, alpha * 1.1);
   }
 
   private envelope(t: number, length: number): number {
@@ -374,89 +415,3 @@ function bezier(a: vec3, control: vec3, b: vec3, t: number): vec3 {
   return lerp(lerp(a, control, t), lerp(control, b, t), t);
 }
 
-// A glowing tube along a polyline, resampled to a fixed number of rings.
-class GhostTube {
-  private readonly object: SceneObject;
-  private readonly builder: MeshBuilder;
-  private readonly pass: Pass;
-
-  constructor(parent: SceneObject, material: Material) {
-    this.object = global.scene.createSceneObject("Ghost Tube");
-    this.object.setParent(parent);
-    this.builder = new MeshBuilder([
-      { name: "position", components: 3 },
-      { name: "normal", components: 3, normalized: true }
-    ]);
-    this.builder.topology = MeshTopology.Triangles;
-    this.builder.indexType = MeshIndexType.UInt16;
-    const columns = TUBE_SIDES + 1;
-    this.builder.appendVerticesInterleaved(new Array<number>(TUBE_RINGS * columns * 6).fill(0));
-    const indices: number[] = [];
-    for (let i = 0; i < TUBE_RINGS - 1; i++) {
-      for (let s = 0; s < TUBE_SIDES; s++) {
-        const a = i * columns + s;
-        const b = a + columns;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-    this.builder.appendIndices(indices);
-    this.builder.updateMesh();
-    const visual = this.object.createComponent("Component.RenderMeshVisual");
-    visual.mesh = this.builder.getMesh();
-    const clone = material.clone();
-    visual.mainMaterial = clone;
-    visual.setRenderOrder(190);
-    this.pass = clone.mainPass;
-    this.object.enabled = false;
-  }
-
-  set(points: readonly vec3[], radius: (u: number, length: number) => number, alpha: number): void {
-    if (points.length < 2 || alpha < 0.01) {
-      this.hide();
-      return;
-    }
-    const lengths = [0];
-    for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + points[i].distance(points[i - 1]));
-    const total = lengths[lengths.length - 1];
-    if (total < 0.05) {
-      this.hide();
-      return;
-    }
-    const centres: vec3[] = [];
-    let segment = 1;
-    for (let i = 0; i < TUBE_RINGS; i++) {
-      const d = (i / (TUBE_RINGS - 1)) * total;
-      while (segment < points.length - 1 && lengths[segment] < d) segment++;
-      const span = Math.max(1e-6, lengths[segment] - lengths[segment - 1]);
-      centres.push(lerp(points[segment - 1], points[segment], (d - lengths[segment - 1]) / span));
-    }
-    let side = vec3.up();
-    for (let i = 0; i < TUBE_RINGS; i++) {
-      const tangent = centres[Math.min(TUBE_RINGS - 1, i + 1)].sub(centres[Math.max(0, i - 1)]).normalize();
-      let across = side.sub(tangent.uniformScale(side.dot(tangent)));
-      if (across.lengthSquared < 1e-4) across = vec3.right().sub(tangent.uniformScale(tangent.x));
-      across = across.normalize();
-      side = across;
-      const other = tangent.cross(across);
-      const u = i / (TUBE_RINGS - 1);
-      const width = radius(u, total);
-      for (let s = 0; s <= TUBE_SIDES; s++) {
-        const angle = (s / TUBE_SIDES) * Math.PI * 2;
-        const normal = across.uniformScale(Math.cos(angle)).add(other.uniformScale(Math.sin(angle)));
-        const p = centres[i].add(normal.uniformScale(width));
-        this.builder.setVertexInterleaved(i * (TUBE_SIDES + 1) + s, [p.x, p.y, p.z, normal.x, normal.y, normal.z]);
-      }
-    }
-    this.builder.updateMesh();
-    this.pass.baseColor = new vec4(0.85, 0.95, 1.0, Math.min(1, alpha) * 0.8);
-    this.object.enabled = true;
-  }
-
-  hide(): void {
-    this.object.enabled = false;
-  }
-
-  destroy(): void {
-    this.object.destroy();
-  }
-}

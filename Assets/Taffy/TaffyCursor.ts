@@ -1,5 +1,6 @@
 // Hover indicator for one hand: a glowing ring laid on whatever a pinch would act on, plus a
 // short label that faces the viewer, so it is always clear what the hand is about to do.
+import { glowLabel } from "./TaffyGlow";
 
 export type CursorStyle = "surface" | "air" | "string" | "connect";
 
@@ -41,6 +42,7 @@ export class TaffyCursor {
     this.label.horizontalAlignment = HorizontalAlignment.Center;
     this.label.verticalAlignment = VerticalAlignment.Bottom;
     this.label.textFill.color = new vec4(1, 1, 1, 0.9);
+    glowLabel(this.label, new vec3(0.35, 0.85, 1.0));
     this.root.enabled = false;
   }
 
