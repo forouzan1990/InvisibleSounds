@@ -38,6 +38,9 @@
     coneLengthCm: false
     detector: false
     drums: false
+    ghostHandMesh: false
+    ghostHandRig: false
+    ghostMaterial: false
     grabRadiusCm: false
     lag: false
     materialIndex: false
@@ -49,6 +52,7 @@
     rings: false
     rippleMaterial: false
     segments: false
+    showTutorial: false
     springDamping: false
     springStiffness: false
     stringGrabRadiusCm: false
@@ -71,6 +75,10 @@
       rippleMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       drums: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
       colorByMaterial: true
+      showTutorial: true
+      ghostHandRig: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      ghostHandMesh: !<reference.ObjectPrefab> 00000000-0000-0000-0000-000000000000
+      ghostMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       baseRadiusCm: !<float> 5.000000
       tipRadiusCm: 0.250000
       coneLengthCm: !<float> 5.000000
@@ -101,6 +109,10 @@
     - '// @input Asset.Material rippleMaterial {"hint":"Normal-blend material used to lift the real surface; falls back to the string material"}'
     - "// @input AssignableType_3 drums {\"hint\":\"Optional drums drawn on surfaces; hands drawing or striking them don't pull strings\"}"
     - '// @input bool colorByMaterial = true {"hint":"Colour strings by the sampled surface colour"}'
+    - '// @input bool showTutorial = true {"hint":"Ghost-hand walkthrough of pulling, bridging and drums on start"}'
+    - '// @input Asset.ObjectPrefab ghostHandRig {"hint":"Interaction Kit RightHandRig prefab, posed by the tutorial"}'
+    - '// @input Asset.ObjectPrefab ghostHandMesh {"hint":"Interaction Kit RightHandMeshFull prefab"}'
+    - '// @input Asset.Material ghostMaterial {"hint":"Translucent material for the tutorial hand and its strings"}'
     - // @input float baseRadiusCm = 3.5
     - // @input float tipRadiusCm = 0.12
     - '// @input float coneLengthCm = 5 {"hint":"Length of the thick flare before it becomes string"}'

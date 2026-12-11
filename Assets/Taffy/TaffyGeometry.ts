@@ -87,7 +87,9 @@ export class TaffyGeometry {
       for (let r = 0; r < this.rings; r++) out[r] = this.cubic(a, c1, c2, shape.end.position, ts[r]);
       return;
     }
-    const control = a.add(shape.start.normal.uniformScale(length * 0.55));
+    // A string held from one surface runs straight to the fingers; only the foot of the cone
+    // leans out along the normal so it still grows out of the surface.
+    const control = a.add(shape.start.normal.uniformScale(Math.min(shape.coneLength * 0.4, length * 0.12)));
     for (let r = 0; r < this.rings; r++) out[r] = this.quadratic(a, control, shape.tip, ts[r]);
   }
 

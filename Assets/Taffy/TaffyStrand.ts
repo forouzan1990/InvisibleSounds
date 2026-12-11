@@ -436,7 +436,8 @@ export class TaffyStrand {
     const free = this.phase === "retract";
     const stiffness = 90 * feel.stiffness;
     const damping = 11 * feel.damping;
-    const lag = Math.min(0.9, this.tuning.lag * feel.lag);
+    // Trailing the hand bends a held string into an arc, so it stays taut until it's bridged.
+    const lag = this.phase === "held" ? 0 : Math.min(0.9, this.tuning.lag * feel.lag);
     const now = getTime();
     const visibleHz = this.tuning.twangHz * feel.twangHz * Math.sqrt(25 / Math.max(5, this.length));
     const bendOffset = this.bendOffset();

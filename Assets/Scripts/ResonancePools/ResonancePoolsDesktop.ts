@@ -16,6 +16,7 @@ import type { SkinLook } from "./DrumRenderer";
 import { SurfacePlane } from "./SurfacePlane";
 import { HandInputData } from "InteractionKit.lspkg/Providers/HandInputData/HandInputData";
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand";
+import type { Keypoint } from "InteractionKit.lspkg/Providers/HandInputData/Keypoint";
 
 type Side = "left" | "right";
 
@@ -55,6 +56,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
 
   /** Set by the string instrument: hands it is holding a string with are left alone. */
   public isStringHand: ((side: Side) => boolean) | null = null;
+  public onDrumEvent: ((kind: "placed" | "struck") => void) | null = null;
 
   private readonly drums = new DrumManager();
   private readonly harmony = new DrumHarmony();
@@ -170,8 +172,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       new WorldSurfaceQuery(), this.drums,
       (points, plane) => this.view.showTrail(points, plane),
       (circle, plane) => this.place(circle, plane),
-      (hit, strong) => this.strike(hit, strong),
-      () => this.reset()
+      (hit, strong) => this.strike(hit, strong)
     );
     this.spatial = spatial;
     const update = (dt: number, blocked: boolean, stringHand?: Side) => {
@@ -318,9 +319,17 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
   private readHand(hand: TrackedHand): PoolHand | null {
     if (!hand.isTracked() || !hand.indexTip || !hand.middleTip || !hand.thumbTip) return null;
     const tip = hand.indexTip.position;
-    const middlePinchCm = hand.middleTip.position.distance(hand.thumbTip.position);
-    if (!Number.isFinite(tip.x + tip.y + tip.z) || !Number.isFinite(middlePinchCm)) return null;
-    return { tip, middlePinchCm, indexPinching: hand.isPinching() };
+    if (!Number.isFinite(tip.x + tip.y + tip.z)) return null;
+    return { tip, pointing: this.isPointing(hand), indexPinching: hand.isPinching() };
+  }
+  // Index straight like a pen, middle, ring and pinky curled in.
+  private isPointing(hand: TrackedHand): boolean {
+    const straight = (tip: Keypoint, mid: Keypoint, knuckle: Keypoint) =>
+      tip.position.sub(mid.position).normalize().dot(mid.position.sub(knuckle.position).normalize());
+    return straight(hand.indexTip, hand.indexMidJoint, hand.indexKnuckle) > 0.8
+      && straight(hand.middleTip, hand.middleMidJoint, hand.middleKnuckle) < 0.55
+      && straight(hand.ringTip, hand.ringMidJoint, hand.ringKnuckle) < 0.55
+      && straight(hand.pinkyTip, hand.pinkyMidJoint, hand.pinkyKnuckle) < 0.6;
   }
   private restoreInstrument(): void {
     this.audio?.clear();
@@ -421,6 +430,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     print("[Resonance Pools] hit " + JSON.stringify({
       drumId: hit.drum.id, note: note.name, frequencyHz: note.hz, strong, localHitCm: hit.local
     }));
+    this.onDrumEvent?.("struck");
   }
   private finishDrawing(): void {
     const circle = this.rejectedStroke ? null : recognizeCircle(this.stroke);
@@ -431,7 +441,12 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
     this.place(circle);
   }
   private place(circle: DrawnCircle, plane?: SurfacePlane): void {
-    const drum = this.drums.add(circle, plane);
+    let drum = this.drums.add(circle, plane);
+    if (drum === "capacity") {
+      // A fourth drum starts a fresh set rather than being refused.
+      this.reset();
+      drum = this.drums.add(circle, plane);
+    }
     if (typeof drum === "string") {
       print(`[Resonance Pools] rejected ${drum}`);
       return;
@@ -442,6 +457,7 @@ export class ResonancePoolsDesktop extends BaseScriptComponent {
       id: drum.id, center: drum.center, radius: drum.radius,
       normal: normal ? [normal.x, normal.y, normal.z] : undefined
     }));
+    this.onDrumEvent?.("placed");
   }
   private clearPointer(): void {
     this.activePointer = null;

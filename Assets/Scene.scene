@@ -1867,6 +1867,7 @@
   ScriptInputsDefault:
     materialIndex: true
     colorByMaterial: true
+    showTutorial: true
     coneLengthCm: true
     maxPullCm: true
     grabRadiusCm: true
@@ -1890,6 +1891,10 @@
       rippleMaterial: !<reference.Material> c79f36f3-d9d3-4846-921f-0cf42a310ff5
       drums: !<MappingBased.AssignableType_3> 5868600f-6da2-4db9-a63e-3473bbed9bb9
       colorByMaterial: true
+      showTutorial: true
+      ghostHandRig: !<reference.ObjectPrefab> 8f2b6c4a-1d93-45e7-b8c2-6a90d3e17f52
+      ghostHandMesh: !<reference.ObjectPrefab> a94c1f68-3e07-4d2b-92e5-7c58b1a6d403
+      ghostMaterial: !<reference.Material> ddca7bff-c441-407f-b44a-db2e4ad1b4c9
       baseRadiusCm: 3.500000
       tipRadiusCm: 0.120000
       coneLengthCm: !<float> 5.000000

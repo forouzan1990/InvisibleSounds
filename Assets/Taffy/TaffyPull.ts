@@ -5,6 +5,7 @@ import type { MaterialPreset } from "../Scripts/ModalSynthEngine";
 import { MaterialDetector, SurfaceAppearance, surfaceLight } from "./MaterialDetector";
 import { ResonancePoolsDesktop } from "../Scripts/ResonancePools/ResonancePoolsDesktop";
 import { TaffyCursor } from "./TaffyCursor";
+import { TaffyTutorial } from "./TaffyTutorial";
 import { noteName, TaffyNotes } from "./TaffyNotes";
 import type { StrandEnd } from "./TaffyGeometry";
 import { StrandTuning, TaffyStrand } from "./TaffyStrand";
@@ -37,9 +38,20 @@ const TRACKING_GRACE_SEC = 0.6;
 const PINCH_READY_CM = 4;
 // Air strings sample the object just past the fingertips, so the fingers aren't what gets sampled.
 const AIR_SAMPLE_AHEAD_CM = 3;
-const HINT_DISTANCE_CM = 55;
+// The tutorial looks for a surface this far below the line of sight, and floats if none is found.
+const STAGE_TILT_RAD = 40 * Math.PI / 180;
+const STAGE_RETRY_SEC = 0.5;
+const STAGE_FALLBACK_SEC = 5;
+const STAGE_LOST_SEC = 1.5;
+// The editor camera sees only ~30 cm of the table, so the demonstration plays smaller and further back.
+const EDITOR_STAGE_SCALE = 0.55;
+const EDITOR_STAGE_AHEAD_CM = 6;
 const PREVIEW_PLANE_DISTANCE_CM = 50;
 const PREVIEW_TABLE_DROP_CM = 8;
+const MOUSE_PATH_STEP_CM = 0.8;
+// A bit more than half a loop, over at least DRUM_PATH_CM of dragging.
+const DRUM_TURN_RAD = 3.5;
+const DRUM_PATH_CM = 10;
 const MATERIALS: MaterialPreset[] = ["WOOD", "GLASS", "METAL", "FABRIC", "PLASTIC"];
 const MATERIAL_TINTS: Record<MaterialPreset, vec3> = {
   WOOD: new vec3(1.0, 0.62, 0.25),
@@ -78,6 +90,10 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   @hint("Optional drums drawn on surfaces; hands drawing or striking them don't pull strings")
   drums: ResonancePoolsDesktop;
   @input @hint("Colour strings by the sampled surface colour") colorByMaterial: boolean = true;
+  @input @hint("Ghost-hand walkthrough of pulling, bridging and drums on start") showTutorial: boolean = true;
+  @input @allowUndefined @hint("Interaction Kit RightHandRig prefab, posed by the tutorial") ghostHandRig: ObjectPrefab;
+  @input @allowUndefined @hint("Interaction Kit RightHandMeshFull prefab") ghostHandMesh: ObjectPrefab;
+  @input @allowUndefined @hint("Translucent material for the tutorial hand and its strings") ghostMaterial: Material;
 
   @input baseRadiusCm: number = 3.5;
   @input tipRadiusCm: number = 0.12;
@@ -107,12 +123,19 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   private readonly hands: HandState[] = [];
   private session: HitTestSession | null = null;
   private editor = false;
-  private hint: TaffyCursor | null = null;
+  private tutorial: TaffyTutorial | null = null;
+  private tutorialStartedAt = 0;
+  private nextStageAt = 0;
+  private stageLostAt = -1;
   private notes: TaffyNotes | null = null;
 
   private mouse: HandState | null = null;
   private mouseTouchId: number | null = null;
-  private drawingDrums = false;
+  // Plane points of the current mouse drag, so a loop drawn on the table can become a drum.
+  private readonly mousePath: vec3[] = [];
+  private mouseTurn = 0;
+  private mouseTravel = 0;
+  private mouseDrawing = false;
   private shiftHeld = false;
   private planeOrigin = vec3.zero();
   private planeNormal = vec3.up();
@@ -149,7 +172,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       this.drums.isStringHand = side => this.hands.some(state =>
         state.hand?.handType === side && (state.holding !== null || state.bending !== null));
     }
-    this.hint = new TaffyCursor(this.getSceneObject(), this.baseMaterial, this.cameraObject);
+    this.startTutorial();
     this.notes = new TaffyNotes(this.getSceneObject(), this.baseMaterial, this.cameraObject);
     print(`[TaffyPull] Ready (${this.editor ? "mouse on preview plane" : "two-hand pinch + World Query"})`);
   }
@@ -175,10 +198,6 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
     this.createEvent("KeyPressEvent").bind(e => {
       if (e.key === Keys.Shift) this.shiftHeld = true;
-      if (e.key === Keys.D && this.drums && this.mouseTouchId === null) {
-        this.drawingDrums = !this.drawingDrums;
-        print(`[TaffyPull] ${this.drawingDrums ? "Drawing drums: drag a circle on the table" : "Pulling strings"}`);
-      }
     });
     this.createEvent("KeyReleaseEvent").bind(e => {
       if (e.key === Keys.Shift) this.shiftHeld = false;
@@ -186,12 +205,6 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     this.createEvent("HoverEvent").bind(e => {
       if (state.holding || state.bending) return;
       this.drums?.hoverAt(this.planePoint(e.getHoverPosition()));
-      if (this.drawingDrums) {
-        const point = this.planePoint(e.getHoverPosition());
-        if (point) state.cursor.show(point, this.planeNormal, "surface", "Drag a circle to make a drum");
-        else state.cursor.hide();
-        return;
-      }
       const ray = this.screenRay(e.getHoverPosition());
       const picked = ray && this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
       if (picked) {
@@ -228,13 +241,10 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     const ray = this.screenRay(screen);
     if (!ray) return;
     const point = this.planePoint(screen);
-    if (this.drawingDrums) {
-      if (point) {
-        state.cursor.hide();
-        this.drums!.beginStroke(point, this.planeNormal);
-      }
-      return;
-    }
+    this.mousePath.length = 0;
+    this.mouseTurn = 0;
+    this.mouseTravel = 0;
+    this.mouseDrawing = false;
     const picked = this.pickStrand(s => s.nearestToRay(ray.origin, ray.direction), this.stringGrabRadiusCm);
     if (picked) {
       this.takeString(state, picked.strand, picked.p, this.closestOnRay(ray, picked.point));
@@ -243,11 +253,37 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     if (point && this.drums?.strikeAt(point, this.shiftHeld)) {
       return;
     }
-    if (point) this.startStrand(state, point, this.planeNormal);
+    if (point) {
+      this.startStrand(state, point, this.planeNormal);
+      this.mousePath.push(point);
+    }
+  }
+
+  // A drag that keeps turning is a pen drawing a loop, not a pull: the string sinks back
+  // into the table and the stroke so far becomes a drum outline.
+  private traceMouse(state: HandState, point: vec3): void {
+    const path = this.mousePath;
+    if (path.length === 0 || point.distance(path[path.length - 1]) < MOUSE_PATH_STEP_CM) return;
+    path.push(point);
+    this.mouseTravel += point.distance(path[path.length - 2]);
+    if (path.length >= 3) {
+      const a = path[path.length - 2].sub(path[path.length - 3]);
+      const b = point.sub(path[path.length - 2]);
+      const n = this.planeNormal;
+      this.mouseTurn += Math.atan2(n.dot(a.cross(b)), a.dot(b));
+    }
+    if (this.mouseDrawing || !this.drums || !state.holding || Math.abs(this.mouseTurn) < DRUM_TURN_RAD
+      || this.mouseTravel < DRUM_PATH_CM) return;
+    state.holding.retract(this.cameraPosition());
+    state.holding = null;
+    state.cursor.hide();
+    this.mouseDrawing = true;
+    this.drums.beginStroke(path[0], this.planeNormal);
+    for (let i = 1; i < path.length; i++) this.drums.extendStroke(path[i]);
   }
 
   private mouseMove(state: HandState, screen: vec2): void {
-    if (this.drawingDrums) {
+    if (this.mouseDrawing) {
       const point = this.planePoint(screen);
       if (point) this.drums!.extendStroke(point);
       return;
@@ -255,6 +291,8 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     if (state.holding) {
       const point = this.planePoint(screen);
       if (!point) return;
+      this.traceMouse(state, point);
+      if (!state.holding) return;
       state.holding.holdAt(this.mouseToTip(state.holding, point));
       if (point.distance(state.holding.start.position) >= this.minAttachCm) {
         state.cursor.show(point, this.planeNormal, "connect", "Release to connect");
@@ -271,11 +309,11 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
   }
 
   private mouseUp(state: HandState, screen: vec2): void {
-    if (this.drawingDrums) {
+    if (this.mouseDrawing) {
+      this.mouseDrawing = false;
       const point = this.planePoint(screen);
       if (point) this.drums!.extendStroke(point);
-      // One drum per drag; switch back to strings so the next drag plays.
-      if (this.drums!.endStroke()) this.drawingDrums = false;
+      this.drums!.endStroke();
       return;
     }
     if (state.holding) {
@@ -622,8 +660,6 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
       + `${c ? `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)}` : "none"}, texture ${appearance.patch ? "yes" : "no"}`);
     state.holding = strand;
     state.cursor.hide();
-    this.hint?.hide();
-    this.hint = null;
 
     const playable = this.strands.filter(s => s.phase !== "retract");
     if (playable.length > this.maxStrings) {
@@ -648,6 +684,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     strand.pluck(0.5, 0.8 * strand.feel.amplitude, side);
     this.playPluck(strand, 0.5, 0.45);
     state.cursor.hide();
+    this.tutorial?.notify("bridged");
   }
 
   private letGo(state: HandState): void {
@@ -661,6 +698,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     const frequency = Math.max(90, Math.min(1100, 260 * Math.pow(25 / Math.max(length, 3), 0.75)));
     const velocity = Math.min(1, 0.35 + 0.65 * Math.min(1, length / this.maxPullCm));
     this.playNote(strand, frequency, velocity, middle);
+    this.tutorial?.notify("pulled");
   }
 
   private finishBend(state: HandState, amplitude: number): void {
@@ -743,7 +781,7 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
 
   private update(dt: number): void {
     if (!this.editor) for (const state of this.hands) this.updateHand(state, dt);
-    this.updateHint();
+    this.updateTutorial(dt);
     this.notes?.update(dt);
     if (dt <= 0) return;
     for (let i = this.strands.length - 1; i >= 0; i--) {
@@ -763,23 +801,77 @@ export class TaffyPull extends BaseScriptComponent implements StrandTuning {
     return this.cameraObject.getTransform().getWorldPosition();
   }
 
-  // Floats in front of the viewer until the first string is pulled.
-  private updateHint(): void {
-    if (!this.hint) return;
-    if (this.drums?.hasDrums) {
-      this.hint.hide();
-      this.hint = null;
+  // ---------- Tutorial ----------
+
+  private startTutorial(): void {
+    if (!this.showTutorial || !this.ghostHandRig || !this.ghostHandMesh || !this.ghostMaterial) return;
+    const tutorial = new TaffyTutorial(this.getSceneObject(), this.cameraObject, this.baseMaterial,
+      this.ghostMaterial, this.ghostHandRig, this.ghostHandMesh, this.editor);
+    this.tutorial = tutorial;
+    this.tutorialStartedAt = getTime();
+    if (this.drums) {
+      this.drums.onDrumEvent = kind => this.tutorial?.notify(kind === "placed" ? "drumPlaced" : "drumStruck");
+    }
+    if (this.editor) {
+      const forward = this.flatLook(this.planeNormal);
+      tutorial.setStage({
+        origin: this.planeOrigin.add(forward.uniformScale(EDITOR_STAGE_AHEAD_CM)),
+        normal: this.planeNormal, forward, scale: EDITOR_STAGE_SCALE
+      });
+    }
+  }
+
+  private updateTutorial(dt: number): void {
+    const tutorial = this.tutorial;
+    if (!tutorial) return;
+    if (tutorial.finished) {
+      this.tutorial = null;
       return;
     }
-    const cam = this.cameraObject.getTransform();
-    const position = cam.getWorldPosition()
-      .add(cam.back.uniformScale(HINT_DISTANCE_CM))
-      .add(vec3.down().uniformScale(6));
-    const text = this.editor
-      ? "Drag on the table to pull a string\nA long drag connects it; click a string to pluck"
-        + (this.drums ? "\nPress D, then drag a circle to draw a drum" : "")
-      : "Pinch any surface or object to pull a string\nLet go on another surface to connect it"
-        + (this.drums ? "\nHold thumb to middle finger and trace a circle for a drum" : "");
-    this.hint.showLabel(position, text);
+    if (!this.editor) this.seekStage(tutorial);
+    const busy = this.mouseTouchId !== null
+      || this.allStates().some(state => state.holding !== null || state.bending !== null)
+      || (this.drums?.usesHand("left") ?? false) || (this.drums?.usesHand("right") ?? false);
+    tutorial.update(dt, busy);
+  }
+
+  // Keeps the demonstration on a real surface in view: a tabletop below the line of sight.
+  private seekStage(tutorial: TaffyTutorial): void {
+    const now = getTime();
+    const camera = this.cameraObject.getTransform();
+    const eye = camera.getWorldPosition();
+    const origin = tutorial.stageOrigin;
+    if (origin) {
+      const toStage = origin.sub(eye);
+      if (toStage.length < 150 && toStage.normalize().dot(camera.back) > 0.5) {
+        this.stageLostAt = -1;
+        return;
+      }
+      if (this.stageLostAt < 0) this.stageLostAt = now;
+      if (now - this.stageLostAt < STAGE_LOST_SEC) return;
+    }
+    if (now < this.nextStageAt) return;
+    this.nextStageAt = now + STAGE_RETRY_SEC;
+    const forward = this.flatLook(vec3.up());
+    if (!origin && now - this.tutorialStartedAt > STAGE_FALLBACK_SEC) {
+      tutorial.setStage({ origin: eye.add(forward.uniformScale(45)).add(vec3.down().uniformScale(30)), normal: vec3.up(), forward, scale: 1 });
+      return;
+    }
+    if (!this.session) return;
+    const direction = forward.uniformScale(Math.cos(STAGE_TILT_RAD)).add(vec3.down().uniformScale(Math.sin(STAGE_TILT_RAD)));
+    this.session.hitTest(eye, eye.add(direction.uniformScale(HIT_MAX_RANGE_CM)), result => {
+      if (!result || !this.tutorial || result.normal.lengthSquared < 1e-4) return;
+      const normal = result.normal.normalize();
+      if (normal.y < 0.8) return;
+      this.tutorial.setStage({ origin: result.position, normal, forward: this.flatLook(normal), scale: 1 });
+      this.stageLostAt = -1;
+    });
+  }
+
+  // The viewing direction laid flat on a surface with this normal.
+  private flatLook(normal: vec3): vec3 {
+    const look = this.cameraObject.getTransform().back;
+    const flat = look.sub(normal.uniformScale(look.dot(normal)));
+    return flat.lengthSquared > 1e-6 ? flat.normalize() : vec3.forward();
   }
 }
